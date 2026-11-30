@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 
 import { apiBaseUrl, AUTH_COOKIE_NAME } from '@/lib/api/config'
+import { getPublicOrigin } from '@/lib/api/proxyHelpers'
 import { nextParamFor, safeNextPath } from '@/utils/safeNextPath'
 
 /**
@@ -81,7 +82,7 @@ export async function updateSession(request: NextRequest) {
       if (res.ok) {
         const url = new URL(
           safeNextPath(request.nextUrl.searchParams.get('next')),
-          request.nextUrl.origin
+          getPublicOrigin(request)
         )
         return NextResponse.redirect(url)
       }

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 
 import config from '@/app/config'
+import { isSameOriginMutation } from '@/lib/api/proxyHelpers'
 import { createPublicServerClient } from '@/lib/api/server'
 import {
   getLocale,
@@ -158,13 +159,7 @@ export async function GET(request: Request, { params }: RouteContext) {
 export async function POST(request: Request, { params }: RouteContext) {
   const { locale, t } = getRequestTranslations(request)
   try {
-    const requestOrigin = new URL(request.url).origin
-    const requestOriginHeader = request.headers.get('origin')
-    const requestReferer = request.headers.get('referer')
-    if (
-      (requestOriginHeader && requestOriginHeader !== requestOrigin) ||
-      (requestReferer && !requestReferer.startsWith(`${requestOrigin}/`))
-    ) {
+    if (!isSameOriginMutation(request)) {
       return htmlResponse(
         `<h1 style="margin-top:0;color:#991b1b">${t('approvalInvalidRequestTitle')}</h1>`,
         403,

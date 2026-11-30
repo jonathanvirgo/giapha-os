@@ -10,3 +10,5 @@ README.md
 .env.*
 !.env.example
 dist
+scripts/*.sql
+scripts/.migration-media-cache.json

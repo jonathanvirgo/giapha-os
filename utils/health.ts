@@ -13,7 +13,8 @@ export async function checkHealth(
   try {
     const base = apiBaseUrl.replace(/\/+$/, '')
     const response = await fetchImpl(`${base}/api/v1/giapha/health`, {
-      cache: 'no-store'
+      cache: 'no-store',
+      signal: AbortSignal.timeout(5_000)
     })
     if (!response.ok) {
       return { status: 'error', database: 'error' }
