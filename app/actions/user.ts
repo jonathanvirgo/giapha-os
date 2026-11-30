@@ -2,15 +2,10 @@
 
 import { revalidatePath } from 'next/cache'
 
+import { getApiClient, getIsAdmin } from '@/lib/api/server'
+import { ApiError } from '@/lib/api/types'
 import { getServerTranslations } from '@/lib/i18n/server'
 import { UserRole } from '@/types'
-import { notifyAdminIfPending } from '@/utils/approval-notification'
-import {
-  getIsAdmin,
-  getProfile,
-  getSupabase,
-  getUser
-} from '@/utils/supabase/queries'
 import {
   knownUserAdminErrorKey,
   UserAdminAction,
@@ -18,28 +13,20 @@ import {
   userAdminErrorKey
 } from '@/utils/userAdminErrors'
 
-// Called by the login page after a password sign-in or a sign-up that returns a
-// session (Supabase "Confirm email" off): those never pass through
-// /auth/callback, so this is where the administrators hear about the account.
-// Does nothing for active accounts; never fails the sign-in.
 export async function notifyAdminIfAccountPending(): Promise<void> {
   try {
-    const [user, profile] = await Promise.all([getUser(), getProfile()])
-    await notifyAdminIfPending(user, profile)
+    const api = await getApiClient()
+    await api.notifyPending()
   } catch (error) {
     console.error('Cannot notify administrators of a pending account:', error)
   }
 }
 
-// Same minimum as public.admin_create_user in docs/schema.sql.
 const MIN_PASSWORD_LENGTH = 8
 
 type UserAdminResult = { error?: string; success?: boolean }
-
 type Translate = Awaited<ReturnType<typeof getServerTranslations>>['t']
 
-// The database functions check public.is_admin() too; this check stops a
-// non-admin before any call reaches the database.
 async function checkAdmin() {
   const [isAdmin, { t }] = await Promise.all([
     getIsAdmin(),
@@ -48,16 +35,24 @@ async function checkAdmin() {
   return { isAdmin, t }
 }
 
+function toDbError(err: unknown): UserAdminDatabaseError {
+  if (err instanceof ApiError) {
+    return { code: err.code, message: err.message }
+  }
+  return { message: err instanceof Error ? err.message : String(err) }
+}
+
 function failure(
   t: Translate,
   action: UserAdminAction,
-  error: UserAdminDatabaseError,
+  err: unknown,
   logMessage: string
 ): UserAdminResult {
-  if (!knownUserAdminErrorKey(error)) {
-    console.error(logMessage, error)
+  const dbErr = toDbError(err)
+  if (!knownUserAdminErrorKey(dbErr)) {
+    console.error(logMessage, err)
   }
-  return { error: t(userAdminErrorKey(action, error)) }
+  return { error: t(userAdminErrorKey(action, dbErr)) }
 }
 
 export async function changeUserRole(
@@ -67,13 +62,10 @@ export async function changeUserRole(
   const { isAdmin, t } = await checkAdmin()
   if (!isAdmin) return { error: t('userAdminAccessDenied') }
 
-  const supabase = await getSupabase()
-  const { error } = await supabase.rpc('set_user_role', {
-    target_user_id: userId,
-    new_role: newRole
-  })
-
-  if (error) {
+  try {
+    const api = await getApiClient()
+    await api.setUserRole(userId, newRole)
+  } catch (error) {
     return failure(t, 'role', error, 'Failed to change user role:')
   }
 
@@ -85,12 +77,10 @@ export async function deleteUser(userId: string): Promise<UserAdminResult> {
   const { isAdmin, t } = await checkAdmin()
   if (!isAdmin) return { error: t('userAdminAccessDenied') }
 
-  const supabase = await getSupabase()
-  const { error } = await supabase.rpc('delete_user', {
-    target_user_id: userId
-  })
-
-  if (error) {
+  try {
+    const api = await getApiClient()
+    await api.deleteUser(userId)
+  } catch (error) {
     return failure(t, 'delete', error, 'Failed to delete user:')
   }
 
@@ -123,16 +113,10 @@ export async function adminCreateUser(
     return { error: t('userAdminPasswordTooShort') }
   }
 
-  const supabase = await getSupabase()
-
-  const { error } = await supabase.rpc('admin_create_user', {
-    new_email: email,
-    new_password: password,
-    new_role: role,
-    new_active: isActive
-  })
-
-  if (error) {
+  try {
+    const api = await getApiClient()
+    await api.createAdminUser({ email, password, role, is_active: isActive })
+  } catch (error) {
     return failure(t, 'create', error, 'Failed to create user:')
   }
 
@@ -147,13 +131,10 @@ export async function toggleUserStatus(
   const { isAdmin, t } = await checkAdmin()
   if (!isAdmin) return { error: t('userAdminAccessDenied') }
 
-  const supabase = await getSupabase()
-  const { error } = await supabase.rpc('set_user_active_status', {
-    target_user_id: userId,
-    new_status: newStatus
-  })
-
-  if (error) {
+  try {
+    const api = await getApiClient()
+    await api.setUserStatus(userId, newStatus)
+  } catch (error) {
     return failure(t, 'status', error, 'Failed to change user status:')
   }
 

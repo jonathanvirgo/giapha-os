@@ -60,8 +60,5 @@ jobs:
         with:
           context: .
           push: false
-          build-args: |
-            NEXT_PUBLIC_SUPABASE_URL=https://example.supabase.co
-            NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY=placeholder-publishable-key
           cache-from: type=gha
           cache-to: type=gha,mode=max

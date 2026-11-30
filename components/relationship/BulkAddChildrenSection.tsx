@@ -8,6 +8,7 @@ import {
   emptyBulkChildRow,
   EnrichedRelationship
 } from '@/components/relationship/relationshipTypes'
+import { createBrowserClient } from '@/lib/api/browser'
 import { useI18n } from '@/lib/i18n/useI18n'
 import { Person } from '@/types'
 import { TextTooLongError } from '@/utils/limits'
@@ -16,7 +17,6 @@ import {
   relationshipErrorKey,
   RelationshipValidationError
 } from '@/utils/relationshipValidation'
-import { createClient } from '@/utils/supabase/client'
 
 interface BulkAddChildrenSectionProps {
   person: Person
@@ -34,7 +34,7 @@ export default function BulkAddChildrenSection({
   onSaved
 }: BulkAddChildrenSectionProps) {
   const { t } = useI18n()
-  const supabase = createClient()
+  const api = createBrowserClient()
   const personId = person.id
 
   const [selectedSpouseId, setSelectedSpouseId] = useState<string>('')
@@ -61,7 +61,7 @@ export default function BulkAddChildrenSection({
     setError(null)
 
     try {
-      const { created, failures } = await bulkCreateChildren(supabase, {
+      const { created, failures } = await bulkCreateChildren(api, {
         children: validChildren,
         parentId: personId,
         otherParentId: selectedSpouseId,

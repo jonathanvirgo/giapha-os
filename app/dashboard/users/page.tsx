@@ -3,9 +3,9 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
 import AdminUserList from '@/components/AdminUserList'
+import { getApiClient, getProfile } from '@/lib/api/server'
 import { getServerTranslations } from '@/lib/i18n/server'
 import { AdminUserData } from '@/types'
-import { getProfile, getSupabase } from '@/utils/supabase/queries'
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getServerTranslations()
@@ -24,18 +24,15 @@ export default async function AdminUsersPage() {
     redirect('/dashboard')
   }
 
-  const supabase = await getSupabase()
-
-  // Fetch users via RPC
-  const { data: users, error } = await supabase.rpc('get_admin_users')
-
-  // An empty list would look like "no users" (e.g. migration not applied yet),
-  // so show the error with a retry instead.
-  if (error) {
-    console.error('Error fetching users:', error)
+  let typedUsers: AdminUserData[] = []
+  let error: unknown = null
+  try {
+    const api = await getApiClient()
+    typedUsers = await api.listAdminUsers()
+  } catch (err) {
+    error = err
+    console.error('Error fetching users:', err)
   }
-
-  const typedUsers = (users ?? []) as AdminUserData[]
 
   return (
     <main className='relative flex w-full flex-1 flex-col overflow-auto bg-stone-50/50 pt-8'>

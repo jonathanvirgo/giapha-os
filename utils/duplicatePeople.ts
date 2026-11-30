@@ -1,7 +1,5 @@
-import { SupabaseClient } from '@supabase/supabase-js'
-
+import type { GiaphaApiClient } from '@/lib/api/http'
 import { normalizeSearchText } from '@/utils/search'
-import { fetchAllRows } from '@/utils/supabase/fetchAll'
 
 export interface PossibleDuplicate {
   id: string
@@ -12,30 +10,28 @@ export interface PossibleDuplicate {
 /**
  * Finds members with the same name (ignoring accents, case and extra spaces)
  * and the same birth year; two members without a birth year match on the name
- * alone. The database has no unaccent, so the rows of that birth year are
- * read and compared here. Throws when a query fails.
+ * alone.
  */
 export async function findPossibleDuplicates(
-  supabase: SupabaseClient,
+  api: GiaphaApiClient,
   fullName: string,
   birthYear: number | null
 ): Promise<PossibleDuplicate[]> {
   const name = normalizeSearchText(fullName)
   if (name === '') return []
 
-  const { data, error } = await fetchAllRows<PossibleDuplicate>((from, to) => {
-    const query = supabase.from('persons').select('id, full_name, birth_year')
-    return (
-      birthYear == null
-        ? query.is('birth_year', null)
-        : query.eq('birth_year', birthYear)
-    )
-      .order('id')
-      .range(from, to)
-  })
-  if (error) throw error
-
-  return data.filter((p) => normalizeSearchText(p.full_name) === name)
+  const all = await api.listPersons({ order: 'id' })
+  return all
+    .filter((p) => {
+      const sameYear =
+        birthYear == null ? p.birth_year == null : p.birth_year === birthYear
+      return sameYear && normalizeSearchText(p.full_name) === name
+    })
+    .map((p) => ({
+      id: p.id,
+      full_name: p.full_name,
+      birth_year: p.birth_year
+    }))
 }
 
 export interface DuplicateScanPerson {

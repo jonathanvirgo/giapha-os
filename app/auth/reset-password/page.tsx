@@ -4,7 +4,7 @@ import { m } from 'framer-motion'
 import { ArrowLeft, KeyRound, Shield } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import {
   AuthAlerts,
@@ -14,8 +14,6 @@ import {
 import Footer from '@/components/Footer'
 import LanguageSwitcher from '@/components/LanguageSwitcher'
 import { useI18n } from '@/lib/i18n/useI18n'
-import { authErrorKey } from '@/utils/authErrors'
-import { createClient } from '@/utils/supabase/client'
 
 const MIN_PASSWORD_LENGTH = 8
 
@@ -28,7 +26,6 @@ export default function ResetPasswordPage() {
   const [success, setSuccess] = useState(false)
 
   const router = useRouter()
-  const supabase = useMemo(() => createClient(), [])
   const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
@@ -53,10 +50,18 @@ export default function ResetPasswordPage() {
 
     setLoading(true)
     try {
-      const { error } = await supabase.auth.updateUser({ password })
+      const token =
+        new URLSearchParams(window.location.search).get('token') || undefined
 
-      if (error) {
-        setError(t(authErrorKey(error)))
+      const res = await fetch('/api/auth/reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token, password })
+      })
+      const data = (await res.json().catch(() => ({}))) as { error?: string }
+
+      if (!res.ok) {
+        setError(data.error || t('unexpectedError'))
       } else {
         setSuccess(true)
         redirectTimerRef.current = setTimeout(() => {

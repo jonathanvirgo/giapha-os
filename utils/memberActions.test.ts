@@ -1,79 +1,23 @@
-import { beforeEach, describe, expect, mock, test } from 'bun:test'
+import { beforeEach, describe, expect, test } from 'bun:test'
 
-import {
-  getMessages,
-  type TranslationKey,
-  type TranslationValues
-} from '@/lib/i18n/messages'
+import { getMessages } from '@/lib/i18n/messages'
 import type { Profile } from '@/types'
+import { mockApiServer } from '@/utils/testing/mockApiServer'
 
-import {
-  fakeSupabase,
-  type FakeCall,
-  type FakeResult
-} from './testing/fakeSupabase'
-
-// Member server actions in app/actions/member.ts with Supabase, translations
-// and the Next.js helpers replaced. Only an active admin or editor may write;
-// everyone else is refused before any query.
 const vi = getMessages('vi')
-
 const MEMBER_ID = '11111111-1111-4111-8111-111111111111'
 
-let user: { id: string } | null = { id: 'u1' }
-let profile: Partial<Profile> | null = {
-  role: 'editor',
-  is_active: true
-}
-let respond: (call: FakeCall) => FakeResult = () => ({ data: [] })
-let calls: FakeCall[] = []
-const getSupabase = mock(async () => {
-  const fake = fakeSupabase((call) => respond(call))
-  calls = fake.calls
-  return fake.client
-})
-const revalidatePath = mock((path: string) => {
-  void path
-})
-const redirect = mock((path: string) => {
-  throw new Error(`NEXT_REDIRECT ${path}`)
-})
-
-mock.module('@/utils/supabase/queries', () => ({
-  getUser: async () => user,
-  getProfile: async () => profile,
-  getIsAdmin: async () => profile?.role === 'admin' && profile.is_active,
-  getPersonById: async () => ({ person: null, error: null }),
-  getSupabase
-}))
-mock.module('@/lib/i18n/server', () => ({
-  getServerTranslations: async () => ({
-    locale: 'vi',
-    dictionary: vi,
-    t: (key: TranslationKey, values?: TranslationValues) => {
-      void values
-      return vi[key]
-    }
-  })
-}))
-mock.module('next/cache', () => ({ revalidatePath }))
-mock.module('next/navigation', () => ({ redirect }))
-
-// The query string loads the real module even when another test file
-// (utils/memberFormSubmit.test.ts) has mocked '@/app/actions/member': bun
-// keeps module mocks for the whole run.
+// The query string loads the real module even when utils/memberFormSubmit.test.ts
+// has mocked '@/app/actions/member'.
 const realActions = '../app/actions/member.ts?real'
 const { deleteMemberProfile, updateDescendantGenerationsAction } =
   (await import(realActions)) as typeof import('@/app/actions/member')
 
 beforeEach(() => {
-  user = { id: 'u1' }
-  profile = { role: 'editor', is_active: true }
-  respond = () => ({ data: [] })
-  calls = []
-  getSupabase.mockClear()
-  revalidatePath.mockClear()
-  redirect.mockClear()
+  mockApiServer.reset()
+  mockApiServer.user = { id: 'u1', email: 'editor@example.com' }
+  mockApiServer.profile = { role: 'editor', is_active: true }
+  mockApiServer.handler = () => ({ status: 200, body: { data: [] } })
 })
 
 const writers = {
@@ -84,13 +28,13 @@ const writers = {
 
 describe('member write actions', () => {
   test.each(Object.entries(writers))(
-    '%s refuses a signed-out visitor before the database',
+    '%s refuses a signed-out visitor before calling the API',
     async (_name, run) => {
-      user = null
+      mockApiServer.user = null
       const result = (await run()) as { error?: string }
       expect(result.error).toBeDefined()
-      expect(getSupabase).not.toHaveBeenCalled()
-      expect(calls).toEqual([])
+      expect(mockApiServer.apiClientRequests).toBe(0)
+      expect(mockApiServer.calls).toEqual([])
     }
   )
 
@@ -103,13 +47,13 @@ describe('member write actions', () => {
         { role: 'editor', is_active: false },
         { role: 'admin', is_active: false }
       ] as Array<Partial<Profile> | null>) {
-        profile = p
+        mockApiServer.profile = p
         const result = (await run()) as { error?: string }
         expect(result.error).toBeDefined()
       }
-      expect(calls).toEqual([])
-      expect(revalidatePath).not.toHaveBeenCalled()
-      expect(redirect).not.toHaveBeenCalled()
+      expect(mockApiServer.calls).toEqual([])
+      expect(mockApiServer.revalidatePath).not.toHaveBeenCalled()
+      expect(mockApiServer.redirect).not.toHaveBeenCalled()
     }
   )
 })
@@ -119,39 +63,36 @@ describe('deleteMemberProfile', () => {
     expect(await deleteMemberProfile('1; drop table persons')).toEqual({
       error: vi.invalidProfile
     })
-    expect(calls).toEqual([])
+    expect(mockApiServer.calls).toEqual([])
   })
 
-  test('reports a failed relationship check and deletes nothing', async () => {
-    respond = () => ({ error: { message: 'down' } })
-    expect(await deleteMemberProfile(MEMBER_ID)).toEqual({
-      error: vi.relationshipCheckError
+  test('keeps a member who still has relationships (409 MEMBER_HAS_RELATIONSHIPS)', async () => {
+    mockApiServer.handler = () => ({
+      status: 409,
+      body: { error: 'Has relationships', code: 'MEMBER_HAS_RELATIONSHIPS' }
     })
-    expect(calls.some((c) => c.op === 'delete')).toBe(false)
-  })
-
-  test('keeps a member who still has relationships', async () => {
-    respond = () => ({ data: [{ id: 'r1' }] })
     expect(await deleteMemberProfile(MEMBER_ID)).toEqual({
       error: vi.memberHasRelationships
     })
-    expect(calls.some((c) => c.op === 'delete')).toBe(false)
+    expect(mockApiServer.redirect).not.toHaveBeenCalled()
   })
 
-  test('reports a row that row-level security would not delete', async () => {
-    respond = (call) =>
-      call.table === 'relationships' || call.op === 'delete'
-        ? { data: [] }
-        : { data: { avatar_url: null } }
+  test('reports 403 / PERSON_NOT_DELETED as access denied', async () => {
+    mockApiServer.handler = () => ({
+      status: 403,
+      body: { error: 'Forbidden', code: 'PERSON_NOT_DELETED' }
+    })
     expect(await deleteMemberProfile(MEMBER_ID)).toEqual({
       error: vi.memberDeleteAccessDenied
     })
-    expect(redirect).not.toHaveBeenCalled()
+    expect(mockApiServer.redirect).not.toHaveBeenCalled()
   })
 
   test('reports a failed delete', async () => {
-    respond = (call) =>
-      call.op === 'delete' ? { error: { message: 'boom' } } : { data: [] }
+    mockApiServer.handler = () => ({
+      status: 500,
+      body: { error: 'boom' }
+    })
     const original = console.error
     console.error = () => {}
     try {
@@ -161,16 +102,21 @@ describe('deleteMemberProfile', () => {
     } finally {
       console.error = original
     }
-    expect(redirect).not.toHaveBeenCalled()
+    expect(mockApiServer.redirect).not.toHaveBeenCalled()
   })
 
   test('deletes the member and goes back to the list', async () => {
-    respond = (call) =>
-      call.op === 'delete' ? { data: [{ id: MEMBER_ID }] } : { data: [] }
+    mockApiServer.handler = () => ({ status: 200, body: { ok: true } })
     await expect(deleteMemberProfile(MEMBER_ID)).rejects.toThrow(
       'NEXT_REDIRECT /dashboard/members'
     )
-    expect(revalidatePath).toHaveBeenCalledWith('/dashboard/members')
+    expect(mockApiServer.calls[0]).toMatchObject({
+      method: 'DELETE',
+      path: `/persons/${MEMBER_ID}`
+    })
+    expect(mockApiServer.revalidatePath).toHaveBeenCalledWith(
+      '/dashboard/members'
+    )
   })
 })
 
@@ -187,7 +133,7 @@ describe('updateDescendantGenerationsAction', () => {
       expect(await updateDescendantGenerationsAction(MEMBER_ID, delta)).toEqual(
         { error: vi.invalidGenerationDelta }
       )
-      expect(calls).toEqual([])
+      expect(mockApiServer.calls).toEqual([])
     }
   )
 
@@ -195,13 +141,13 @@ describe('updateDescendantGenerationsAction', () => {
     expect(await updateDescendantGenerationsAction(MEMBER_ID, 0)).toEqual({
       success: true
     })
-    expect(calls).toEqual([])
+    expect(mockApiServer.calls).toEqual([])
   })
 
   test('reports a failed relationship load and writes nothing', async () => {
     const original = console.error
     console.error = () => {}
-    respond = () => ({ error: { message: 'down' } })
+    mockApiServer.handler = () => ({ status: 500, body: { error: 'down' } })
     try {
       expect(await updateDescendantGenerationsAction(MEMBER_ID, 1)).toEqual({
         error: vi.relationshipsFetchError
@@ -209,6 +155,47 @@ describe('updateDescendantGenerationsAction', () => {
     } finally {
       console.error = original
     }
-    expect(calls.some((c) => c.op === 'update' || c.op === 'rpc')).toBe(false)
+    expect(mockApiServer.calls.some((c) => c.method === 'POST')).toBe(false)
+  })
+
+  test('updates descendant generations atomically via POST /persons/generations', async () => {
+    const childId = '22222222-2222-4222-8222-222222222222'
+    mockApiServer.handler = (req) => {
+      if (req.path === '/relationships') {
+        return {
+          status: 200,
+          body: {
+            data: [
+              {
+                id: 'r1',
+                type: 'biological_child',
+                person_a: MEMBER_ID,
+                person_b: childId
+              }
+            ]
+          }
+        }
+      }
+      if (req.path === '/persons') {
+        return {
+          status: 200,
+          body: { data: [{ id: childId, generation: 2 }] }
+        }
+      }
+      if (req.path === '/persons/generations' && req.method === 'POST') {
+        return { status: 200, body: { updated: 1 } }
+      }
+      return { status: 200, body: {} }
+    }
+
+    expect(await updateDescendantGenerationsAction(MEMBER_ID, 1)).toEqual({
+      success: true
+    })
+    const post = mockApiServer.calls.find(
+      (c) => c.path === '/persons/generations'
+    )
+    expect(post?.body).toEqual({
+      updates: [{ id: childId, generation: 3 }]
+    })
   })
 })

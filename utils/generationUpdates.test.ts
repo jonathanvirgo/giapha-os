@@ -7,10 +7,7 @@ import {
   collectDescendants
 } from '@/utils/generationUpdates'
 import type { ComputedUpdate } from '@/utils/lineageCompute'
-import { isMissingDatabaseFunction } from '@/utils/supabase/missingFunction'
-import { fakeSupabase } from '@/utils/testing/fakeSupabase'
-
-const MISSING = { message: 'Could not find the function', code: 'PGRST202' }
+import { fakeApiClient } from '@/utils/testing/fakeApiClient'
 
 function lineageRow(
   id: string,
@@ -125,32 +122,27 @@ describe('buildLineageUpdates', () => {
   })
 })
 
-describe('isMissingDatabaseFunction', () => {
-  it('recognises a function that does not exist yet', () => {
-    expect(isMissingDatabaseFunction({ code: 'PGRST202' })).toBe(true)
-    expect(isMissingDatabaseFunction({ code: '42883' })).toBe(true)
-    expect(isMissingDatabaseFunction({ code: 'P0002' })).toBe(false)
-    expect(isMissingDatabaseFunction(null)).toBe(false)
-  })
-})
-
 describe('applyGenerationUpdates', () => {
   const rows = [
     { id: 'a', generation: 2 },
     { id: 'b', generation: 3 }
   ]
 
-  it('sends every row in one rpc call', async () => {
-    const { client, calls } = fakeSupabase(() => ({ data: 2 }))
+  it('sends every row in one POST /persons/generations call', async () => {
+    const { client, calls } = fakeApiClient(() => ({
+      status: 200,
+      body: { updated: 2 }
+    }))
     const result = await applyGenerationUpdates(client, rows)
     expect(result).toEqual({ ok: true, count: 2, legacy: false })
     expect(calls).toHaveLength(1)
-    expect(calls[0].table).toBe('rpc:update_generations')
-    expect(calls[0].payload).toEqual({ updates: rows })
+    expect(calls[0].method).toBe('POST')
+    expect(calls[0].path).toBe('/persons/generations')
+    expect(calls[0].body).toEqual({ updates: rows })
   })
 
   it('makes no call when there is nothing to update', async () => {
-    const { client, calls } = fakeSupabase(() => ({}))
+    const { client, calls } = fakeApiClient(() => ({ status: 200, body: {} }))
     expect(await applyGenerationUpdates(client, [])).toEqual({
       ok: true,
       count: 0,
@@ -159,9 +151,10 @@ describe('applyGenerationUpdates', () => {
     expect(calls).toHaveLength(0)
   })
 
-  it('reports an rpc error without falling back to row updates', async () => {
-    const { client, calls } = fakeSupabase(() => ({
-      error: { message: 'Updated 1 of 2 members', code: 'P0002' }
+  it('reports an API error cleanly', async () => {
+    const { client, calls } = fakeApiClient(() => ({
+      status: 400,
+      body: { error: 'Updated 1 of 2 members' }
     }))
     const result = await applyGenerationUpdates(client, rows)
     expect(result).toEqual({
@@ -171,50 +164,5 @@ describe('applyGenerationUpdates', () => {
       failedIds: []
     })
     expect(calls).toHaveLength(1)
-  })
-
-  it('falls back to one update per member when the function is missing', async () => {
-    const { client, calls } = fakeSupabase((call) =>
-      call.op === 'rpc' ? { error: MISSING } : { data: [{ id: 'x' }] }
-    )
-    const result = await applyGenerationUpdates(client, rows)
-    expect(result).toEqual({ ok: true, count: 2, legacy: true })
-    const updates = calls.filter((c) => c.op === 'update')
-    expect(updates.map((c) => c.payload)).toEqual([
-      { generation: 2 },
-      { generation: 3 }
-    ])
-    expect(updates.map((c) => c.filters)).toEqual([
-      [['eq', 'id', 'a']],
-      [['eq', 'id', 'b']]
-    ])
-  })
-
-  it('reads the error of every fallback update', async () => {
-    const { client } = fakeSupabase((call) => {
-      if (call.op === 'rpc') return { error: { ...MISSING, code: '42883' } }
-      return call.filters[0][2] === 'b'
-        ? { error: { message: 'permission denied' } }
-        : { data: [{ id: 'x' }] }
-    })
-    expect(await applyGenerationUpdates(client, rows)).toEqual({
-      ok: false,
-      error: 'permission denied',
-      legacy: true,
-      failedIds: ['b']
-    })
-  })
-
-  it('counts an update that changed no row as failed (RLS)', async () => {
-    const { client } = fakeSupabase((call) => {
-      if (call.op === 'rpc') return { error: MISSING }
-      return call.filters[0][2] === 'b' ? { data: [] } : { data: [{ id: 'x' }] }
-    })
-    expect(await applyGenerationUpdates(client, rows)).toEqual({
-      ok: false,
-      error: 'Person not updated',
-      legacy: true,
-      failedIds: ['b']
-    })
   })
 })

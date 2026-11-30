@@ -4,9 +4,9 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 
 import MemberForm from '@/components/MemberForm'
+import { getApiClient, getPersonById, getProfile } from '@/lib/api/server'
 import { getServerTranslations } from '@/lib/i18n/server'
 import { fetchPrivateDetails } from '@/utils/privateDetails'
-import { getProfile, getSupabase } from '@/utils/supabase/queries'
 import { isUuid } from '@/utils/uuid'
 
 interface PageProps {
@@ -43,24 +43,16 @@ export default async function EditMemberPage({ params }: PageProps) {
     )
   }
 
-  const supabase = await getSupabase()
+  const api = await getApiClient()
 
-  // Fetch Public Data
-  // A database error is thrown to the dashboard error page; only a missing
-  // row is a 404.
-  const { data: person, error } = await supabase
-    .from('persons')
-    .select('*')
-    .eq('id', id)
-    .maybeSingle()
+  const { person, error } = await getPersonById(id)
 
   if (error) throw error
   if (!person) notFound()
 
-  // Fetch Private Data
   let privateData = null
   if (isAdmin) {
-    privateData = await fetchPrivateDetails(supabase, id)
+    privateData = await fetchPrivateDetails(api, id)
   }
 
   const initialData = isAdmin ? { ...person, ...privateData } : { ...person }

@@ -127,17 +127,25 @@ describe('validateGallerySource', () => {
 })
 
 describe('uploadGalleryImage', () => {
-  const upload = mock(async () => ({ data: {}, error: null }))
+  const uploadGalleryImageMock = mock(
+    async (_file: File, fileName?: string) => ({
+      url: `https://cdn.example/${fileName}`,
+      path: `https://cdn.example/${fileName}`,
+      provider: 'cloudinary'
+    })
+  )
 
-  mock.module('@/utils/supabase/client', () => ({
-    createClient: () => ({ storage: { from: () => ({ upload }) } })
+  mock.module('@/lib/api/browser', () => ({
+    createBrowserClient: () => ({
+      uploadGalleryImage: uploadGalleryImageMock
+    })
   }))
 
-  beforeEach(() => upload.mockClear())
+  beforeEach(() => uploadGalleryImageMock.mockClear())
 
-  test('invalid files never reach storage', async () => {
+  test('invalid files never reach the API', async () => {
     const { InvalidImageError, uploadGalleryImage } =
-      await import('./supabase/storage')
+      await import('./mediaUpload')
     const renamed = new File(['plain text'], 'x.jpg', { type: 'image/jpeg' })
     const big = fileOf(JPEG, 'big.jpg', 'image/jpeg', 12 * 1024 * 1024)
     const errorLog = console.error
@@ -151,18 +159,16 @@ describe('uploadGalleryImage', () => {
     } finally {
       console.error = errorLog
     }
-    expect(upload).not.toHaveBeenCalled()
+    expect(uploadGalleryImageMock).not.toHaveBeenCalled()
   })
 
-  test('valid files are stored with the detected extension and type', async () => {
-    const { uploadGalleryImage } = await import('./supabase/storage')
+  test('valid files are uploaded with the detected extension', async () => {
+    const { uploadGalleryImage } = await import('./mediaUpload')
     const { path, error } = await uploadGalleryImage(
       fileOf(WEBP, 'holiday.JPG', 'image/webp')
     )
     expect(error).toBeNull()
-    expect(path).toMatch(/^\d+-[a-z0-9]+\.webp$/)
-    expect(upload).toHaveBeenCalledTimes(1)
-    const options = (upload.mock.calls[0] as unknown[])[2]
-    expect(options).toMatchObject({ contentType: 'image/webp' })
+    expect(path).toMatch(/^https:\/\/cdn\.example\/\d+-[a-z0-9]+\.webp$/)
+    expect(uploadGalleryImageMock).toHaveBeenCalledTimes(1)
   })
 })

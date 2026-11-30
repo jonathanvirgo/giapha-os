@@ -18,6 +18,7 @@ import {
 import type { Metadata } from 'next'
 import Link from 'next/link'
 
+import { getApiClient, getIsAdmin } from '@/lib/api/server'
 import { getServerTranslations } from '@/lib/i18n/server'
 import { getTodayLunar, vnToday } from '@/utils/dateHelpers'
 import { eventTitle } from '@/utils/eventCardLabels'
@@ -27,9 +28,6 @@ import {
   filterVisibleEvents,
   formatLunarDateLabel
 } from '@/utils/eventHelpers'
-import { EVENT_PERSON_COLUMNS, EVENT_PERSON_FILTER } from '@/utils/eventPersons'
-import { fetchAllRowsOrThrow } from '@/utils/supabase/fetchAll'
-import { getIsAdmin, getSupabase } from '@/utils/supabase/queries'
 
 /* ── Event type helpers ───────────────────────────────────────────── */
 const eventTypeConfig = {
@@ -57,30 +55,16 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function DashboardLaunchpad() {
-  const [{ t }, isAdmin, supabase] = await Promise.all([
+  const [{ t }, isAdmin, api] = await Promise.all([
     getServerTranslations(),
     getIsAdmin(),
-    getSupabase()
+    getApiClient()
   ])
 
   /* ── Fetch events data ────────────────────────────────────────── */
-  const [{ data: persons }, { data: customEvents }] = await Promise.all([
-    fetchAllRowsOrThrow((from, to) =>
-      supabase
-        .from('persons')
-        .select(EVENT_PERSON_COLUMNS)
-        .or(EVENT_PERSON_FILTER)
-        .order('id')
-        .range(from, to)
-    ),
-    fetchAllRowsOrThrow((from, to) =>
-      supabase
-        .from('custom_events')
-        // '*' includes recurrence once the database has the column.
-        .select('*')
-        .order('id')
-        .range(from, to)
-    )
+  const [persons, customEvents] = await Promise.all([
+    api.listPersons({ eventsOnly: true, order: 'id' }),
+    api.listEvents()
   ])
 
   const allEvents = computeEvents(persons ?? [], customEvents ?? [], vnToday())

@@ -1,53 +1,42 @@
-const SUPABASE_STORAGE_MARKER = '/storage/v1/object/'
-
 /**
- * Normalize legacy public/signed URLs and new path-only values to an avatar
- * object path. External URLs are rejected so database input cannot turn into
- * arbitrary browser-side tracking requests.
+ * Resolve stored avatar/media values (direct https:// CDN URLs from the Unified
+ * Go Upload API, relative Go upload paths like `/uploads/...` or
+ * `/api/upload/telegram/...`, or legacy path-only filenames).
  */
 export function getAvatarStoragePath(value: string | null | undefined) {
   if (!value) return null
+  const trimmed = value.trim()
+  if (!trimmed || trimmed.includes('..') || trimmed.includes('\\')) return null
 
-  try {
-    const url = new URL(value)
-    const markerIndex = url.pathname.indexOf(SUPABASE_STORAGE_MARKER)
-    if (markerIndex < 0) return null
-
-    const storagePath = url.pathname.slice(
-      markerIndex + SUPABASE_STORAGE_MARKER.length
-    )
-    const [accessType, bucket, ...segments] = storagePath.split('/')
-    if (
-      !['public', 'sign', 'authenticated'].includes(accessType) ||
-      bucket !== 'avatars'
-    ) {
+  if (trimmed.startsWith('https://') || trimmed.startsWith('http://')) {
+    try {
+      const parsed = new URL(trimmed)
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return trimmed
+      }
+      return null
+    } catch {
       return null
     }
-
-    const path = segments.join('/')
-    return path && !path.includes('..') ? path : null
-  } catch {
-    const path = value.replace(/^\/+/, '')
-    return path && !path.includes('..') ? path : null
   }
+
+  return trimmed
 }
 
 export function getAvatarUrl(value: string | null | undefined) {
-  const path = getAvatarStoragePath(value)
-  return path ? `/api/avatar?path=${encodeURIComponent(path)}` : null
+  const normalized = getAvatarStoragePath(value)
+  if (!normalized) return null
+  if (normalized.startsWith('https://') || normalized.startsWith('http://')) {
+    return normalized
+  }
+  return `/api/avatar?path=${encodeURIComponent(normalized)}`
 }
 
-// Signed avatar URLs live a day; the server reuses each one for its first
-// half (`signAvatarUrls`), so the browser can cache the image meanwhile.
 export const AVATAR_SIGNED_URL_TTL_SECONDS = 24 * 60 * 60
-// Signed URLs are dropped this long before they expire, so an image that
-// mounts late (view switch, modal) never gets an already-dead link.
 const SIGNED_URL_EXPIRY_MARGIN_MS = 5 * 60 * 1000
 
-/** Signed avatar URLs keyed by storage path, made once per page on the server. */
 export interface SignedAvatarUrls {
   urls: Record<string, string>
-  /** Epoch milliseconds after which the URLs must not be used. */
   expiresAt: number
 }
 
@@ -56,11 +45,6 @@ export const NO_SIGNED_AVATAR_URLS: SignedAvatarUrls = {
   expiresAt: 0
 }
 
-/**
- * Picks the pre-signed URL for an avatar while it is still valid, otherwise
- * the authenticated `/api/avatar` route (photos changed after the page loaded,
- * pages without signed URLs, or a tab left open past the expiry).
- */
 export function resolveAvatarUrl(
   value: string | null | undefined,
   signed: SignedAvatarUrls,

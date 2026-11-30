@@ -8,7 +8,7 @@ import {
   type CustomEventPayload
 } from './customEventMutations'
 import { MAX_NAME, MAX_NOTE, TextTooLongError } from './limits'
-import { fakeSupabase } from './testing/fakeSupabase'
+import { fakeApiClient } from './testing/fakeApiClient'
 
 const payload: CustomEventPayload = {
   name: 'Họp mặt',
@@ -34,7 +34,10 @@ describe('saveCustomEvent', () => {
   ]
   for (const [field, change, label, max] of tooLong) {
     test(`${field} over the backup limit is refused and nothing is saved`, async () => {
-      const { client, calls } = fakeSupabase(() => ({ data: [{ id: 'e1' }] }))
+      const { client, calls } = fakeApiClient(() => ({
+        status: 200,
+        body: { data: { id: 'e1' } }
+      }))
       const error = await saveCustomEvent(client, {
         ...payload,
         ...change
@@ -45,44 +48,64 @@ describe('saveCustomEvent', () => {
     })
   }
 
-  test('update that changes one row succeeds', async () => {
-    const { client, calls } = fakeSupabase(() => ({ data: [{ id: 'e1' }] }))
+  test('update sends PUT /events/:id and succeeds', async () => {
+    const { client, calls } = fakeApiClient(() => ({
+      status: 200,
+      body: { ok: true }
+    }))
     await saveCustomEvent(client, payload, 'e1')
-    expect(calls[0].op).toBe('update')
-    expect(calls[0].filters).toEqual([['eq', 'id', 'e1']])
+    expect(calls[0].method).toBe('PUT')
+    expect(calls[0].path).toBe('/events/e1')
   })
 
-  test('update that changes no row is an error', async () => {
-    const { client } = fakeSupabase(() => ({ data: [] }))
-    expect(saveCustomEvent(client, payload, 'e1')).rejects.toBeInstanceOf(
+  test('update returning 403 or 404 throws CustomEventNotAllowedError', async () => {
+    const { client } = fakeApiClient(() => ({
+      status: 403,
+      body: { error: 'Forbidden', code: 'EVENT_NOT_ALLOWED' }
+    }))
+    await expect(saveCustomEvent(client, payload, 'e1')).rejects.toBeInstanceOf(
       CustomEventNotAllowedError
     )
   })
 
-  test('database error is rethrown', async () => {
-    const { client } = fakeSupabase(() => ({ error: { message: 'boom' } }))
-    expect(saveCustomEvent(client, payload, 'e1')).rejects.toMatchObject({
+  test('server error is rethrown', async () => {
+    const { client } = fakeApiClient(() => ({
+      status: 500,
+      body: { error: 'boom' }
+    }))
+    await expect(saveCustomEvent(client, payload, 'e1')).rejects.toMatchObject({
       message: 'boom'
     })
   })
 
-  test('insert needs no returned row', async () => {
-    const { client, calls } = fakeSupabase(() => ({ data: null }))
+  test('insert sends POST /events', async () => {
+    const { client, calls } = fakeApiClient(() => ({
+      status: 201,
+      body: { data: { id: 'e1' } }
+    }))
     await saveCustomEvent(client, payload)
-    expect(calls[0].op).toBe('insert')
+    expect(calls[0].method).toBe('POST')
+    expect(calls[0].path).toBe('/events')
   })
 })
 
 describe('deleteCustomEvent', () => {
   test('deleted row succeeds', async () => {
-    const { client, calls } = fakeSupabase(() => ({ data: [{ id: 'e1' }] }))
+    const { client, calls } = fakeApiClient(() => ({
+      status: 200,
+      body: { ok: true }
+    }))
     await deleteCustomEvent(client, 'e1')
-    expect(calls[0].op).toBe('delete')
+    expect(calls[0].method).toBe('DELETE')
+    expect(calls[0].path).toBe('/events/e1')
   })
 
-  test('no row deleted is an error', async () => {
-    const { client } = fakeSupabase(() => ({ data: [] }))
-    expect(deleteCustomEvent(client, 'e1')).rejects.toBeInstanceOf(
+  test('403/404 response throws CustomEventNotAllowedError', async () => {
+    const { client } = fakeApiClient(() => ({
+      status: 404,
+      body: { error: 'Not found' }
+    }))
+    await expect(deleteCustomEvent(client, 'e1')).rejects.toBeInstanceOf(
       CustomEventNotAllowedError
     )
   })

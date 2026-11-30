@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 
 import config from '@/app/config'
+import { createPublicServerClient } from '@/lib/api/server'
 import {
   getLocale,
   getMessages,
@@ -8,9 +9,6 @@ import {
   TranslationKey,
   TranslationValues
 } from '@/lib/i18n/messages'
-import { hashApprovalToken } from '@/utils/approval'
-import { getAdminSupabase } from '@/utils/supabase/admin'
-import { isMissingDatabaseFunction } from '@/utils/supabase/missingFunction'
 
 export const runtime = 'nodejs'
 
@@ -94,20 +92,6 @@ function isApprovalToken(token: string) {
   return /^[A-Za-z0-9_-]{43}$/.test(token)
 }
 
-async function getRequest(token: string) {
-  if (!isApprovalToken(token)) return { supabase: null, request: null }
-
-  const supabase = getAdminSupabase()
-  const { data, error } = await supabase
-    .from('user_approval_requests')
-    .select('id, user_id, email, expires_at, used_at')
-    .eq('token_hash', hashApprovalToken(token))
-    .maybeSingle()
-
-  if (error) throw error
-  return { supabase, request: data }
-}
-
 function invalidRequestResponse(locale: Locale, t: Translator) {
   return htmlResponse(
     `<h1 style="margin-top:0;color:#991b1b">${t('approvalInvalidTitle')}</h1><p>${t('approvalInvalidText')}</p>`,
@@ -132,65 +116,35 @@ function revokedResponse(locale: Locale, t: Translator) {
   )
 }
 
-type AdminSupabase = ReturnType<typeof getAdminSupabase>
-
-// What public.approve_user_request (migration 20261031180000) answers.
-interface ApprovalResult {
-  status?:
-    'approved' | 'processed' | 'revoked' | 'expired' | 'invalid' | 'not_found'
-  email?: string | null
-}
-
-// A used link whose account is inactive was revoked: locking a user in
-// Manage users closes their open approval link. Answer 410 so the old email
-// cannot be mistaken for a working approval.
-async function usedRequestResponse(
-  supabase: AdminSupabase,
-  userId: string,
-  locale: Locale,
-  t: Translator
-) {
-  const { data: profile, error } = await supabase
-    .from('profiles')
-    .select('is_active')
-    .eq('id', userId)
-    .maybeSingle()
-
-  if (error) throw error
-  if (profile && !profile.is_active) return revokedResponse(locale, t)
-  return processedResponse(locale, t)
-}
-
-export async function GET(_request: Request, { params }: RouteContext) {
-  const { locale, t } = getRequestTranslations(_request)
+export async function GET(request: Request, { params }: RouteContext) {
+  const { locale, t } = getRequestTranslations(request)
   try {
     const { token } = await params
-    const { supabase, request } = await getRequest(token)
+    if (!isApprovalToken(token)) return invalidRequestResponse(locale, t)
 
-    if (!request || !supabase) return invalidRequestResponse(locale, t)
-
-    if (request.used_at) {
-      return usedRequestResponse(supabase, request.user_id, locale, t)
+    const result = await createPublicServerClient().getApproval(token)
+    switch (result.status) {
+      case 'pending':
+        return htmlResponse(
+          `<h1 style="margin-top:0;color:#b45309">${t('approvalTitle')}</h1>
+          <p>${t('approvalPendingText')}</p>
+          <p style="font-weight:700">${escapeHtml(result.email ?? '')}</p>
+          <form method="post">
+            <button type="submit" style="border:0;border-radius:8px;background:#d97706;color:#fff;cursor:pointer;font-size:16px;padding:11px 18px">
+              ${t('approvalConfirm')}
+            </button>
+          </form>
+          <p style="color:#78716c;font-size:13px;margin-bottom:0">${t('approvalIgnore')}</p>`,
+          200,
+          locale
+        )
+      case 'processed':
+        return processedResponse(locale, t)
+      case 'revoked':
+        return revokedResponse(locale, t)
+      default:
+        return invalidRequestResponse(locale, t)
     }
-
-    if (new Date(request.expires_at).getTime() <= Date.now()) {
-      return invalidRequestResponse(locale, t)
-    }
-
-    return htmlResponse(
-      `<h1 style="margin-top:0;color:#b45309">${t('approvalTitle')}</h1>
-      <p>${t('approvalPendingText')}</p>
-      <p style="font-weight:700">${escapeHtml(request.email)}</p>
-      <form method="post">
-        <button type="submit" style="border:0;border-radius:8px;background:#d97706;color:#fff;cursor:pointer;font-size:16px;padding:11px 18px">
-          ${t('approvalConfirm')}
-        </button>
-      </form>
-      <p style="color:#78716c;font-size:13px;margin-bottom:0">${t('approvalIgnore')}</p>
-    `,
-      200,
-      locale
-    )
   } catch (error) {
     console.error('Cannot open the pending-user approval link:', error)
     return htmlResponse(
@@ -201,12 +155,12 @@ export async function GET(_request: Request, { params }: RouteContext) {
   }
 }
 
-export async function POST(_request: Request, { params }: RouteContext) {
-  const { locale, t } = getRequestTranslations(_request)
+export async function POST(request: Request, { params }: RouteContext) {
+  const { locale, t } = getRequestTranslations(request)
   try {
-    const requestOrigin = new URL(_request.url).origin
-    const requestOriginHeader = _request.headers.get('origin')
-    const requestReferer = _request.headers.get('referer')
+    const requestOrigin = new URL(request.url).origin
+    const requestOriginHeader = request.headers.get('origin')
+    const requestReferer = request.headers.get('referer')
     if (
       (requestOriginHeader && requestOriginHeader !== requestOrigin) ||
       (requestReferer && !requestReferer.startsWith(`${requestOrigin}/`))
@@ -221,28 +175,7 @@ export async function POST(_request: Request, { params }: RouteContext) {
     const { token } = await params
     if (!isApprovalToken(token)) return invalidRequestResponse(locale, t)
 
-    // One database transaction checks the request and the account and
-    // activates it, so a lock made after this page was opened (even one
-    // landing during this request) is never undone, and of two concurrent
-    // clicks only one approves.
-    const { data, error } = await getAdminSupabase().rpc(
-      'approve_user_request',
-      { p_token_hash: hashApprovalToken(token) }
-    )
-
-    if (isMissingDatabaseFunction(error)) {
-      console.error(
-        'Cannot approve pending user: run the database migrations (approve_user_request is missing).'
-      )
-      return htmlResponse(
-        `<h1 style="margin-top:0;color:#991b1b">${t('approvalUpgradeTitle')}</h1><p>${t('approvalUpgradeText')}</p>`,
-        503,
-        locale
-      )
-    }
-    if (error) throw error
-
-    const result = (data ?? {}) as ApprovalResult
+    const result = await createPublicServerClient().postApproval(token)
     switch (result.status) {
       case 'approved':
         return htmlResponse(
@@ -265,7 +198,7 @@ export async function POST(_request: Request, { params }: RouteContext) {
         return invalidRequestResponse(locale, t)
       default:
         throw new Error(
-          `approve_user_request returned an unknown status: ${String(result.status)}`
+          `approval endpoint returned unknown status: ${String(result.status)}`
         )
     }
   } catch (error) {

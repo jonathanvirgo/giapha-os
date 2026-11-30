@@ -169,7 +169,7 @@ export default function MemberDetailModal() {
     showCreateMember,
     setShowCreateMember
   } = useMemberListView()
-  const { isAdmin, isEditor: canEdit, supabase } = useUser()
+  const { isAdmin, isEditor: canEdit, api } = useUser()
   const router = useRouter()
   const [isEditing, setIsEditing] = useState(false)
 
@@ -218,9 +218,9 @@ export default function MemberDetailModal() {
       try {
         // Public and (admin-only) private data are fetched in parallel
         const [personRes, privateRes] = await Promise.all([
-          supabase.from('persons').select('*').eq('id', id).single(),
+          api.getPerson(id, false),
           isAdmin
-            ? fetchPrivateDetails(supabase, id).then(
+            ? fetchPrivateDetails(api, id).then(
                 (data) => ({ data, failed: false }),
                 (err: unknown) => {
                   console.error('Error fetching private details:', err)
@@ -231,10 +231,10 @@ export default function MemberDetailModal() {
         ])
 
         if (!fetchGuard.isCurrent(token)) return
-        if (personRes.error || !personRes.data) {
+        if (!personRes.person) {
           throw new Error(t('memberLoadError'))
         }
-        setPerson(personRes.data)
+        setPerson(personRes.person)
         setPrivateData(isAdmin ? (privateRes?.data ?? {}) : null)
         setPrivateLoaded(!privateRes?.failed)
       } catch (err) {
@@ -247,7 +247,7 @@ export default function MemberDetailModal() {
         if (fetchGuard.isCurrent(token)) setLoading(false)
       }
     },
-    [fetchGuard, isAdmin, supabase, t]
+    [fetchGuard, isAdmin, api, t]
   )
 
   // Sync state with URL parameter or create mode

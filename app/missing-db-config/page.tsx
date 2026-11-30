@@ -51,18 +51,7 @@ export default function MissingDBConfigPage() {
                 {t('troubleshooting')}
               </h3>
 
-              <ol className='list-inside list-decimal space-y-4 text-stone-600'>
-                <li className='leading-relaxed'>
-                  {t('signInTo')}{' '}
-                  <a
-                    href='https://supabase.com/dashboard/project/_/settings/api-keys'
-                    target='_blank'
-                    rel='noopener noreferrer'
-                    className='font-medium text-amber-600 hover:underline'>
-                    Supabase Dashboard
-                  </a>
-                  .
-                </li>
+              <ol className='list-inside list-decimal space-y-4 text-sm text-stone-600'>
                 <li className='leading-relaxed'>{t('getKeys')}</li>
                 <li className='leading-relaxed'>{t('createEnv')}</li>
                 <li className='leading-relaxed'>
@@ -71,8 +60,8 @@ export default function MissingDBConfigPage() {
                     <Terminal className='mt-0.5 size-5 shrink-0 text-stone-400' />
                     <pre>
                       <code>
-                        {`NEXT_PUBLIC_SUPABASE_URL=your_supabase_url
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY=your_supabase_anon_key`}
+                        {`GIAPHA_API_URL=https://api.yourdomain.com
+APP_URL=https://giapha.yourdomain.com`}
                       </code>
                     </pre>
                   </div>

@@ -569,13 +569,13 @@ export const messages = {
       'Dự án này chỉ cung cấp mã nguồn (source code). Không có bất kỳ dữ liệu cá nhân nào được thu thập hay lưu trữ bởi tác giả.',
     selfHostedTitle: 'Tự lưu trữ hoàn toàn (Self-hosted):',
     selfHostedText:
-      'Khi bạn triển khai ứng dụng, toàn bộ dữ liệu gia phả được lưu trữ trong tài khoản Supabase của chính bạn. Tác giả dự án không có quyền truy cập vào database đó.',
+      'Khi bạn triển khai ứng dụng, toàn bộ dữ liệu gia phả được lưu trữ trong cơ sở dữ liệu MySQL trên máy chủ của chính bạn. Tác giả dự án không có quyền truy cập vào database đó.',
     noDataTitle: 'Không thu thập dữ liệu:',
     noDataText:
       'Không có analytics, tracking, telemetry hay bất kỳ hình thức thu thập thông tin người dùng nào được tích hợp trong mã nguồn.',
     dataControlTitle: 'Bạn kiểm soát dữ liệu của bạn:',
     dataControlText:
-      'Mọi dữ liệu gia đình và thông tin thành viên nằm hoàn toàn trong cơ sở dữ liệu Supabase mà bạn tạo và quản lý. Bạn có thể xóa, xuất hoặc di chuyển dữ liệu bất cứ lúc nào.',
+      'Mọi dữ liệu gia đình và thông tin thành viên nằm hoàn toàn trong cơ sở dữ liệu MySQL mà bạn tạo và quản lý. Bạn có thể xóa, xuất hoặc di chuyển dữ liệu bất cứ lúc nào.',
     demoTitle: 'Demo công khai:',
     demoText:
       'Trang demo sử dụng dữ liệu mẫu hư cấu, không chứa thông tin của người thật. Không nên nhập thông tin cá nhân thật vào trang demo.',
@@ -698,13 +698,13 @@ export const messages = {
     keepEditing: 'Tiếp tục sửa',
     saving: 'Đang lưu...',
     saveChanges: 'Lưu thay đổi',
-    dbMissingTitle: 'Chưa kết nối cơ sở dữ liệu',
+    dbMissingTitle: 'Chưa kết nối API máy chủ',
     dbMissingDescription:
-      'Ứng dụng hiện chưa được cấu hình biến môi trường kết nối đến Supabase.',
+      'Ứng dụng hiện chưa được cấu hình biến môi trường kết nối đến Go API (MySQL).',
     troubleshooting: 'Hướng dẫn khắc phục:',
-    signInTo: 'Đăng nhập vào',
+    signInTo: 'Kiểm tra cấu hình trên',
     getKeys:
-      'Lấy thông tin Project URL và Publishable key (project cũ có thể dùng key anon trong tab Legacy API Keys).',
+      'Đảm bảo dịch vụ Go API đã chạy với cơ sở dữ liệu MySQL (DB_GIAPHA) và sẵn sàng nhận yêu cầu.',
     createEnv: 'Tạo file .env.local ở thư mục gốc của dự án.',
     addConfig: 'Thêm cấu hình sau vào file:',
     restartServer: 'Khởi động lại server:',
@@ -712,24 +712,27 @@ export const messages = {
     reloadAfterConfig: 'Tải lại trang sau khi cấu hình',
     setupTitle: 'Khởi tạo cơ sở dữ liệu',
     setupDescription:
-      'Hệ thống phát hiện database của bạn chưa được thiết lập cấu trúc bảng (schema).',
+      'Hệ thống phát hiện backend MySQL chưa sẵn sàng hoặc chưa tạo xong bảng dữ liệu.',
     setupInstructions: 'Hướng dẫn thực hiện:',
     copyAllSql: 'Copy toàn bộ SQL',
     copyBundleDescription:
       'ở bên dưới; bundle đã gồm schema và tất cả migration.',
-    openSqlEditor: 'Mở Supabase SQL Editor trong dự án của bạn.',
-    pasteSql: 'Dán mã vừa copy vào khung soạn thảo của Supabase.',
-    runSql: 'Dán toàn bộ mã vừa copy và bấm nút RUN một lần.',
+    openSqlEditor:
+      'Tạo database MySQL (ví dụ: CREATE DATABASE giapha CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;).',
+    pasteSql:
+      'Cấu hình DB_GIAPHA="giapha" trong file .env của dịch vụ Go API và khởi động lại dịch vụ.',
+    runSql:
+      'Dịch vụ Go API sẽ tự động khởi tạo toàn bộ bảng MySQL khi khởi động.',
     returnAndReload: 'Quay lại đây và tải lại trang (hoặc bấm đăng nhập lại).',
     sqlBundle: 'SQL bundle (schema + migrations)',
     backToLogin: 'Quay lại đăng nhập',
     setupInstallHint:
-      'Bấm nút bên dưới để tạo các bảng dữ liệu. Chỉ mất vài giây và chỉ cần làm một lần.',
-    setupInstallButton: 'Cài database',
-    setupInstalling: 'Đang cài database…',
+      'Bấm nút bên dưới để kiểm tra kết nối tới backend MySQL và hoàn tất thiết lập.',
+    setupInstallButton: 'Kiểm tra & khởi tạo',
+    setupInstalling: 'Đang kiểm tra kết nối…',
     setupInstallError:
-      'Không cài được database. Kiểm tra kết nối database (SUPABASE_DB_URL) và log server, hoặc cài bằng tay theo cách bên dưới.',
-    setupManualTitle: 'Hoặc cài bằng tay trong Supabase',
+      'Không kết nối được backend. Kiểm tra biến GIAPHA_API_URL và log dịch vụ Go API.',
+    setupManualTitle: 'Kiểm tra thủ công trên VPS',
     copySuccess: 'Đã copy thành công!',
     copyError:
       'Không thể copy. Trình duyệt của bạn có thể không hỗ trợ tính năng này.',
@@ -810,7 +813,7 @@ export const messages = {
     backupDataDescription:
       'Tải xuống định dạng file JSON, GEDCOM hoặc CSV (Zip). Chọn một điểm gốc bên dưới để chỉ sao lưu nhánh gia đình đó, hoặc chọn "Toàn bộ" để xuất toàn bộ cây.',
     backupPhotosNote:
-      'Bản sao lưu JSON/CSV/GEDCOM không chứa ảnh đại diện và thư viện ảnh (cả tiêu đề, mô tả ảnh); tải riêng các bucket avatars và gallery từ Supabase Storage.',
+      'Bản sao lưu JSON/CSV/GEDCOM chỉ lưu liên kết ảnh đại diện và dữ liệu văn bản; ảnh lưu trên máy chủ tải lên cần được sao lưu riêng nếu cần.',
     exportRoot: 'Điểm gốc (Root) để xuất dữ liệu',
     exportPersonsLoadError:
       'Không tải được danh sách thành viên để chọn điểm gốc: {error}. Tải lại trang để thử lại; có thể vẫn xuất toàn bộ dữ liệu.',
@@ -1127,7 +1130,7 @@ export const messages = {
     galleryImagePosition: 'Ảnh {position}/{total}',
     galleryLoadErrorTitle: 'Không tải được ảnh của phòng trưng bày',
     galleryLoadErrorDescription:
-      'Không tạo được đường dẫn xem ảnh. Hãy kiểm tra bucket Supabase Storage "gallery" đã được tạo và chính sách của nó khớp với docs/schema.sql (xem README, mục cài đặt), rồi thử lại.',
+      'Không tải được dữ liệu ảnh từ máy chủ API. Hãy kiểm tra kết nối tới Go API và thử lại.',
     galleryPageStatus: 'Trang {page}/{pageCount} · {total} ảnh',
     previousPage: 'Trang trước',
     nextPage: 'Trang sau',
@@ -1188,17 +1191,16 @@ export const messages = {
     databaseUnavailable: 'Chưa thể kết nối',
     databaseCanUpdate: 'Có thể kiểm tra và áp dụng thay đổi database.',
     databaseRetryConnection: 'Kiểm tra lại kết nối database trên server.',
-    databaseNeedsConfig: 'Cần cấu hình SUPABASE_DB_URL trên server.',
-    migrationUnavailable: 'Chưa thể kiểm tra migration',
+    databaseNeedsConfig: 'Cần cấu hình GIAPHA_API_URL trên server.',
+    migrationUnavailable: 'Chưa thể kiểm tra trạng thái database',
     sourceVersionUnknownError:
       'Không xác định được version trong package.json hiện tại.',
     sourceVersionFetchError:
       'Không thể kiểm tra version source code trên GitHub.',
     migrationAccessDenied: 'Từ chối truy cập.',
-    databaseConfigMissing: 'Chưa cấu hình SUPABASE_DB_URL trên server.',
-    migrationStatusError: 'Không thể kết nối hoặc đọc trạng thái migration.',
-    migrationConfigureRetry:
-      'Hãy cấu hình kết nối database rồi bấm “Kiểm tra lại”.',
+    databaseConfigMissing: 'Chưa cấu hình GIAPHA_API_URL trên server.',
+    migrationStatusError: 'Không thể kết nối hoặc đọc trạng thái database.',
+    migrationConfigureRetry: 'Hãy cấu hình kết nối API rồi bấm “Kiểm tra lại”.',
     sourceOutdatedError:
       'Source code chưa ở version mới nhất. Hãy cập nhật source code rồi thử lại.',
     sourceVersionCheckError:
@@ -1206,7 +1208,7 @@ export const messages = {
     migrationsApplied: 'Đã chạy {count} migration.',
     databaseAlreadyCurrent: 'Database đã ở phiên bản mới nhất.',
     migrationRunError:
-      'Không thể chạy migration. Kiểm tra SUPABASE_DB_URL và log server.',
+      'Không thể đồng bộ database. Kiểm tra GIAPHA_API_URL và log Go API.',
     migrationFailed: 'Không thể chạy migration {file}.',
     databaseSetupGuide: 'Xem hướng dẫn cấu hình database',
     pendingChanges: 'Có thay đổi cần áp dụng',
@@ -1999,13 +2001,13 @@ export const messages = {
       'This project provides source code only. The author does not collect or store any personal data.',
     selfHostedTitle: 'Fully self-hosted:',
     selfHostedText:
-      'When you deploy the application, all family tree data is stored in your own Supabase account. The project author has no access to that database.',
+      'When you deploy the application, all family tree data is stored in your own MySQL database on your server. The project author has no access to that database.',
     noDataTitle: 'No data collection:',
     noDataText:
       'The source code includes no analytics, tracking, telemetry, or other form of user data collection.',
     dataControlTitle: 'You control your data:',
     dataControlText:
-      'All family data and member information stays in the Supabase database you create and manage. You can delete, export, or move it at any time.',
+      'All family data and member information stays in the MySQL database you create and manage. You can delete, export, or move it at any time.',
     demoTitle: 'Public demo:',
     demoText:
       'The demo uses fictional sample data and contains no real-person information. Do not enter real personal information on the demo site.',
@@ -2129,13 +2131,13 @@ export const messages = {
     keepEditing: 'Keep editing',
     saving: 'Saving...',
     saveChanges: 'Save changes',
-    dbMissingTitle: 'Database is not connected',
+    dbMissingTitle: 'API server is not configured',
     dbMissingDescription:
-      'The application has not been configured with the environment variables required to connect to Supabase.',
+      'The application has not been configured with the environment variables required to connect to the Go API (MySQL).',
     troubleshooting: 'How to fix it:',
-    signInTo: 'Sign in to',
+    signInTo: 'Check the settings on',
     getKeys:
-      'Get the Project URL and Publishable key (older projects may use the anon key in the Legacy API Keys tab).',
+      'Make sure the Go API service is running with MySQL (DB_GIAPHA) configured and reachable.',
     createEnv: 'Create a .env.local file in the project root.',
     addConfig: 'Add the following configuration to the file:',
     restartServer: 'Restart the server:',
@@ -2143,24 +2145,27 @@ export const messages = {
     reloadAfterConfig: 'Reload after configuration',
     setupTitle: 'Set up the database',
     setupDescription:
-      'The system detected that your database tables have not been set up yet (schema).',
+      'The system detected that the MySQL backend is not ready or its tables have not been initialized yet.',
     setupInstructions: 'Instructions:',
     copyAllSql: 'Copy all SQL',
     copyBundleDescription:
       'below; the bundle includes the schema and all migrations.',
-    openSqlEditor: 'Open the Supabase SQL Editor in your project.',
-    pasteSql: 'Paste the copied code into the Supabase editor.',
-    runSql: 'Paste the full code and click RUN once.',
+    openSqlEditor:
+      'Create the MySQL database (for example: CREATE DATABASE giapha CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;).',
+    pasteSql:
+      'Set DB_GIAPHA="giapha" in the Go API service .env file and restart the service.',
+    runSql:
+      'The Go API service automatically initializes all MySQL tables on startup.',
     returnAndReload: 'Return here and reload the page (or log in again).',
     sqlBundle: 'SQL bundle (schema + migrations)',
     backToLogin: 'Back to log in',
     setupInstallHint:
-      'Press the button below to create the data tables. It takes a few seconds and is needed only once.',
-    setupInstallButton: 'Install the database',
-    setupInstalling: 'Installing the database…',
+      'Press the button below to verify the MySQL backend connection and finish setup.',
+    setupInstallButton: 'Check & initialize',
+    setupInstalling: 'Checking backend…',
     setupInstallError:
-      'Could not install the database. Check the database connection (SUPABASE_DB_URL) and the server log, or install it by hand as shown below.',
-    setupManualTitle: 'Or install it by hand in Supabase',
+      'Could not reach the backend. Check GIAPHA_API_URL and the Go API service logs.',
+    setupManualTitle: 'Manual VPS checklist',
     copySuccess: 'Copied successfully!',
     copyError: 'Could not copy. Your browser may not support this feature.',
     eventsTitle: 'Family events',
@@ -2239,7 +2244,7 @@ export const messages = {
     backupDataDescription:
       'Download JSON, GEDCOM, or CSV (Zip) files. Choose a root below to back up only that family branch, or choose "All data" to export the entire tree.',
     backupPhotosNote:
-      'JSON/CSV/GEDCOM backups do not include profile photos or the photo gallery (nor photo titles and descriptions); download the avatars and gallery buckets from Supabase Storage separately.',
+      'JSON/CSV/GEDCOM backups store photo links and text data only; back up uploaded profile and gallery photos from your configured media storage provider separately if needed.',
     exportRoot: 'Root for data export',
     exportPersonsLoadError:
       'Could not load the member list for choosing a root: {error}. Reload the page to retry; you can still export all data.',
@@ -2561,7 +2566,7 @@ export const messages = {
     galleryImagePosition: 'Image {position} of {total}',
     galleryLoadErrorTitle: 'The gallery images could not be loaded',
     galleryLoadErrorDescription:
-      'Image links could not be created. Check that the Supabase Storage bucket "gallery" exists and its policies match docs/schema.sql (see the README setup section), then try again.',
+      'Could not load gallery images from the API server. Check your connection to the Go API and try again.',
     galleryPageStatus: 'Page {page} of {pageCount} · {total} images',
     previousPage: 'Previous page',
     nextPage: 'Next page',
@@ -2623,17 +2628,17 @@ export const messages = {
     databaseUnavailable: 'Could not connect',
     databaseCanUpdate: 'Database changes can be checked and applied.',
     databaseRetryConnection: 'Check the database connection on the server.',
-    databaseNeedsConfig: 'Configure SUPABASE_DB_URL on the server.',
-    migrationUnavailable: 'Could not check migrations',
+    databaseNeedsConfig: 'Configure GIAPHA_API_URL on the server.',
+    migrationUnavailable: 'Could not check database status',
     sourceVersionUnknownError:
       'Could not determine the version in the current package.json.',
     sourceVersionFetchError:
       'Could not check the source code version on GitHub.',
     migrationAccessDenied: 'Access denied.',
-    databaseConfigMissing: 'SUPABASE_DB_URL is not configured on the server.',
-    migrationStatusError: 'Could not connect to or read migration status.',
+    databaseConfigMissing: 'GIAPHA_API_URL is not configured on the server.',
+    migrationStatusError: 'Could not connect to or read database status.',
     migrationConfigureRetry:
-      'Configure the database connection, then click “Check again”.',
+      'Configure the API connection, then click “Check again”.',
     sourceOutdatedError:
       'The source code is not up to date. Update it and try again.',
     sourceVersionCheckError:
@@ -2641,7 +2646,7 @@ export const messages = {
     migrationsApplied: 'Applied {count} migration(s).',
     databaseAlreadyCurrent: 'The database is already up to date.',
     migrationRunError:
-      'Could not run migrations. Check SUPABASE_DB_URL and the server log.',
+      'Could not sync the database. Check GIAPHA_API_URL and the Go API logs.',
     migrationFailed: 'Could not run migration {file}.',
     databaseSetupGuide: 'View database setup guide',
     pendingChanges: 'Changes need to be applied',

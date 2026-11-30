@@ -10,6 +10,7 @@ import {
 import { FamilySkeleton } from '@/context/memberDetail/MemberDetailSkeleton'
 import { MemberListContext } from '@/context/memberListViewContext'
 import { useMemberListView } from '@/context/useMemberListView'
+import { createBrowserClient } from '@/lib/api/browser'
 import { useI18n } from '@/lib/i18n/useI18n'
 import { Person } from '@/types'
 import { NO_SIGNED_AVATAR_URLS } from '@/utils/avatar'
@@ -19,7 +20,6 @@ import {
   signRelationshipAvatars
 } from '@/utils/relationshipFetch'
 import { deleteRelationship } from '@/utils/relationshipMutations'
-import { createClient } from '@/utils/supabase/client'
 import { RelationshipNotDeletedError } from '@/utils/writeErrors'
 
 import AddRelationshipSection from './relationship/AddRelationshipSection'
@@ -47,7 +47,7 @@ export default function RelationshipManager({
   onStatsLoaded
 }: RelationshipManagerProps) {
   const { t } = useI18n()
-  const supabase = createClient()
+  const api = createBrowserClient()
   const memberListContext = useContext(MemberListContext)
   const { setMemberModalId } = useMemberListView()
   const router = useRouter()
@@ -91,14 +91,13 @@ export default function RelationshipManager({
     const token = fetchGuard.begin()
     try {
       const { relationships, stats } = await fetchRelationshipData(
-        supabase,
+        api,
         personId,
         t
       )
-      // Signed before the list shows, so no photo starts on `/api/avatar`.
       const signed = inAvatarProvider
         ? NO_SIGNED_AVATAR_URLS
-        : await signRelationshipAvatars(supabase, relationships)
+        : await signRelationshipAvatars(api, relationships)
       if (!fetchGuard.isCurrent(token)) return
       setRelationships(relationships)
       setSignedAvatarUrls(signed)
@@ -112,7 +111,7 @@ export default function RelationshipManager({
     } finally {
       if (fetchGuard.isCurrent(token)) setLoading(false)
     }
-  }, [fetchGuard, inAvatarProvider, personId, supabase, onStatsLoaded, t])
+  }, [fetchGuard, inAvatarProvider, personId, api, onStatsLoaded, t])
 
   useEffect(() => {
     const timeoutId = window.setTimeout(fetchRelationships, 0)
@@ -132,7 +131,7 @@ export default function RelationshipManager({
   const handleDelete = async (relId: string) => {
     if (!confirm(t('confirmDeleteRelationship'))) return
     try {
-      await deleteRelationship(supabase, relId)
+      await deleteRelationship(api, relId)
       fetchRelationships()
       router.refresh()
     } catch (err: unknown) {

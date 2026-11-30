@@ -4,6 +4,7 @@ import { useState } from 'react'
 
 import QuickAddSpouseForm from '@/components/relationship/QuickAddSpouseForm'
 import RelationshipErrorBanner from '@/components/relationship/RelationshipErrorBanner'
+import { createBrowserClient } from '@/lib/api/browser'
 import { useI18n } from '@/lib/i18n/useI18n'
 import { Person } from '@/types'
 import { TextTooLongError } from '@/utils/limits'
@@ -12,7 +13,6 @@ import {
   relationshipErrorKey,
   RelationshipValidationError
 } from '@/utils/relationshipValidation'
-import { createClient } from '@/utils/supabase/client'
 import { PersonNotCreatedError, PersonOrphanedError } from '@/utils/writeErrors'
 
 interface QuickAddSpouseSectionProps {
@@ -29,7 +29,7 @@ export default function QuickAddSpouseSection({
   onSaved
 }: QuickAddSpouseSectionProps) {
   const { t } = useI18n()
-  const supabase = createClient()
+  const api = createBrowserClient()
 
   const [newSpouseName, setNewSpouseName] = useState('')
   const [newSpouseBirthYear, setNewSpouseBirthYear] = useState('')
@@ -60,7 +60,7 @@ export default function QuickAddSpouseSection({
     setError(null)
     setOrphanError(null)
     try {
-      await createSpouseWithMarriage(supabase, {
+      await createSpouseWithMarriage(api, {
         person,
         name: newSpouseName,
         birthYear: newSpouseBirthYear,

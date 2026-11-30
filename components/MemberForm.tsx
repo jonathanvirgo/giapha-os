@@ -14,6 +14,7 @@ import MemberGeneralFields from '@/components/member/MemberGeneralFields'
 import MemberPrivateFields from '@/components/member/MemberPrivateFields'
 import { useDeathDates } from '@/hooks/useDeathDates'
 import { useMemberAvatar } from '@/hooks/useMemberAvatar'
+import { createBrowserClient } from '@/lib/api/browser'
 import { useI18n } from '@/lib/i18n/useI18n'
 import { Gender, Person } from '@/types'
 import {
@@ -27,7 +28,6 @@ import {
   hasGenerationChanged,
   toNumberOrEmpty
 } from '@/utils/memberFormInit'
-import { createClient } from '@/utils/supabase/client'
 
 interface MemberFormProps {
   initialData?: Person
@@ -53,7 +53,7 @@ export default function MemberForm({
   onCancel
 }: MemberFormProps) {
   const router = useRouter()
-  const supabase = createClient()
+  const api = useMemo(() => createBrowserClient(), [])
   const { t } = useI18n()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -190,7 +190,7 @@ export default function MemberForm({
   const submit = (confirmed: boolean) => {
     void submitMemberForm({
       confirmed,
-      supabase,
+      api,
       router,
       t,
       isEditing,

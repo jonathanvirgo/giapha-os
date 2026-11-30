@@ -6,11 +6,9 @@ import { useState } from 'react'
 
 import { useI18n } from '@/lib/i18n/useI18n'
 import { memberSearchCache } from '@/utils/memberSearchCache'
-import { createClient } from '@/utils/supabase/client'
 
 export default function LogoutButton() {
   const router = useRouter()
-  const supabase = createClient()
   const { t } = useI18n()
   const [isLoggingOut, setIsLoggingOut] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -19,13 +17,11 @@ export default function LogoutButton() {
     setIsLoggingOut(true)
     setError(null)
     try {
-      // signOut reports failure in `error` instead of throwing
-      const { error: signOutError } = await supabase.auth.signOut()
-      if (signOutError) throw signOutError
-      // The next account on this browser must not see this tree's names.
+      const res = await fetch('/api/auth/logout', { method: 'POST' })
+      if (!res.ok) throw new Error('Logout failed')
       memberSearchCache.clear()
       router.push('/login')
-      router.refresh() // Refresh to clear any cached Server Component data
+      router.refresh()
     } catch (err) {
       console.error('Sign out failed:', err)
       setError(t('logoutFailed'))

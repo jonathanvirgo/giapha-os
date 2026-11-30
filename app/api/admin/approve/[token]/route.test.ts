@@ -1,111 +1,38 @@
-import {
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  mock,
-  spyOn,
-  test
-} from 'bun:test'
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 
 import config from '@/app/config'
-import { createApprovalToken, hashApprovalToken } from '@/utils/approval'
-import {
-  fakeSupabase,
-  type FakeCall,
-  type FakeResult
-} from '@/utils/testing/fakeSupabase'
+import { createApprovalToken } from '@/utils/approval'
+import type {
+  FakeApiRequest,
+  FakeApiResponse
+} from '@/utils/testing/fakeApiClient'
+import { mockApiServer } from '@/utils/testing/mockApiServer'
 
-// A tiny in-memory stand-in for the two tables the approval route touches,
-// applying the same filters PostgREST would. POST goes through the
-// approve_user_request function (migration 20261031180000); rpcApprove
-// follows its SQL step by step. The real locking against a concurrent
-// set_user_active_status lives in Postgres and was checked there.
-interface ApprovalRow {
-  id: string
-  user_id: string
-  email: string
-  token_hash: string
-  expires_at: string
-  used_at: string | null
+let responseOverride: FakeApiResponse | null = null
+let status:
+  | 'pending'
+  | 'approved'
+  | 'processed'
+  | 'revoked'
+  | 'expired'
+  | 'invalid'
+  | 'not_found' = 'pending'
+let email: string | null = 'new@example.com'
+
+function respond(req: FakeApiRequest): FakeApiResponse {
+  if (responseOverride) return responseOverride
+  if (req.method === 'GET' && req.path.startsWith('/approval/')) {
+    return { status: 200, body: { status, email } }
+  }
+  if (req.method === 'POST' && req.path.startsWith('/approval/')) {
+    if (status === 'pending') {
+      status = 'processed'
+      return { status: 200, body: { status: 'approved', email } }
+    }
+    return { status: 200, body: { status, email } }
+  }
+  throw new Error(`Unexpected call ${req.method} ${req.path}`)
 }
-
-interface ProfileRow {
-  id: string
-  is_active: boolean
-  locked_at?: string | null
-}
-
-let approvalRow: ApprovalRow | null
-let profile: ProfileRow | null
-let activations = 0
-let rpcResult: FakeResult | null = null
-let calls: FakeCall[] = []
-
-function filterValue(call: FakeCall, kind: string, column: string) {
-  return call.filters.find(([k, c]) => k === kind && c === column)?.[2]
-}
-
-// What set_user_active_status(user, false) does.
-function lockUser() {
-  if (profile) {
-    profile.is_active = false
-    profile.locked_at ??= new Date().toISOString()
-  }
-  if (approvalRow && !approvalRow.used_at) {
-    approvalRow.used_at = new Date().toISOString()
-  }
-}
-
-function rpcApprove(tokenHash: string): FakeResult {
-  const request = approvalRow
-  if (!request || request.token_hash !== tokenHash) {
-    return { data: { status: 'invalid', email: null } }
-  }
-  const { email } = request
-  if (request.used_at) {
-    const status = profile && !profile.is_active ? 'revoked' : 'processed'
-    return { data: { status, email } }
-  }
-  if (new Date(request.expires_at).getTime() <= Date.now()) {
-    return { data: { status: 'expired', email } }
-  }
-  if (!profile) return { data: { status: 'not_found', email } }
-  request.used_at = new Date().toISOString()
-  if (profile.locked_at) return { data: { status: 'revoked', email } }
-  if (!profile.is_active) {
-    profile.is_active = true
-    activations += 1
-  }
-  return { data: { status: 'approved', email } }
-}
-
-function respond(call: FakeCall): FakeResult {
-  calls.push(call)
-  if (call.table === 'rpc:approve_user_request') {
-    if (rpcResult) return rpcResult
-    return rpcApprove((call.payload as { p_token_hash: string }).p_token_hash)
-  }
-
-  if (call.table === 'user_approval_requests' && call.op === 'select') {
-    const matches =
-      approvalRow &&
-      filterValue(call, 'eq', 'token_hash') === approvalRow.token_hash
-    return { data: matches ? { ...approvalRow } : null }
-  }
-
-  if (call.table === 'profiles' && call.op === 'select') {
-    const row =
-      profile && filterValue(call, 'eq', 'id') === profile.id ? profile : null
-    return { data: row ? { is_active: row.is_active } : null }
-  }
-
-  throw new Error(`Unexpected call ${call.op} ${call.table}`)
-}
-
-mock.module('@/utils/supabase/admin', () => ({
-  getAdminSupabase: () => fakeSupabase(respond).client
-}))
 
 const { GET, POST } = await import('./route')
 
@@ -146,18 +73,11 @@ async function title(response: Response) {
 let consoleError: ReturnType<typeof spyOn>
 
 beforeEach(() => {
-  approvalRow = {
-    id: 'req1',
-    user_id: 'u1',
-    email: 'new@example.com',
-    token_hash: hashApprovalToken(token),
-    expires_at: new Date(Date.now() + 86_400_000).toISOString(),
-    used_at: null
-  }
-  profile = { id: 'u1', is_active: false, locked_at: null }
-  activations = 0
-  rpcResult = null
-  calls = []
+  mockApiServer.reset()
+  mockApiServer.handler = respond
+  status = 'pending'
+  email = 'new@example.com'
+  responseOverride = null
   consoleError = spyOn(console, 'error').mockImplementation(() => {})
 })
 
@@ -178,71 +98,46 @@ describe('POST /api/admin/approve/[token]', () => {
     }
   })
 
-  test('approves through one database call with the token hash only', async () => {
+  test('approves via Go API endpoint with the token', async () => {
     const response = await post()
 
     expect(response.status).toBe(200)
     expect(await title(response)).toBe('Duyệt thành công')
-    expect(profile?.is_active).toBe(true)
-    expect(activations).toBe(1)
-    expect(approvalRow?.used_at).not.toBeNull()
-    const rpcCalls = calls.filter((call) => call.op === 'rpc')
-    expect(rpcCalls[0].payload).toEqual({
-      p_token_hash: hashApprovalToken(token)
-    })
-    expect(calls.some((call) => call.op === 'update')).toBe(false)
+    expect(mockApiServer.calls).toHaveLength(1)
+    expect(mockApiServer.calls[0].method).toBe('POST')
+    expect(mockApiServer.calls[0].path).toBe(
+      `/approval/${encodeURIComponent(token)}`
+    )
   })
 
   test('the success page shows the escaped email', async () => {
-    approvalRow!.email = 'a<b>@example.com'
+    email = 'a<b>@example.com'
 
     const html = await (await post()).text()
 
     expect(html).toContain('<strong>a&lt;b&gt;@example.com</strong>')
   })
 
-  test('a used link reports it was already processed', async () => {
-    approvalRow!.used_at = new Date().toISOString()
-    profile = { id: 'u1', is_active: true }
+  test('a processed link reports it was already processed', async () => {
+    status = 'processed'
 
     const response = await post()
 
     expect(response.status).toBe(200)
     expect(await title(response)).toBe('Đã xử lý')
-    expect(activations).toBe(0)
   })
 
-  test('locking the user after the approval page was opened keeps the account locked', async () => {
-    // The admin opens the emailed link, then the user is locked in Manage
-    // users, then the admin presses "Confirm approval" on the old page.
-    expect((await get()).status).toBe(200)
-    lockUser()
+  test('a revoked link returns 410', async () => {
+    status = 'revoked'
 
     const response = await post()
 
     expect(response.status).toBe(410)
     expect(await title(response)).toBe('Yêu cầu đã bị thu hồi')
-    expect(profile?.is_active).toBe(false)
-    expect(activations).toBe(0)
-  })
-
-  test('a locked account is not activated even by a link that is still open', async () => {
-    // e.g. a request re-opened just as the lock landed
-    profile = {
-      id: 'u1',
-      is_active: false,
-      locked_at: new Date().toISOString()
-    }
-
-    const response = await post()
-
-    expect(response.status).toBe(410)
-    expect(profile.is_active).toBe(false)
-    expect(approvalRow?.used_at).not.toBeNull()
   })
 
   test('the revoked page is in English for an English locale', async () => {
-    lockUser()
+    status = 'revoked'
 
     const response = await postWithCookie('locale=en')
 
@@ -250,29 +145,17 @@ describe('POST /api/admin/approve/[token]', () => {
     expect(await title(response)).toBe('Request revoked')
   })
 
-  test('a user unlocked by hand after the revoke stays active', async () => {
-    approvalRow!.used_at = new Date().toISOString()
-    profile = { id: 'u1', is_active: true, locked_at: null }
-
-    const response = await post()
-
-    expect(response.status).toBe(200)
-    expect(await title(response)).toBe('Đã xử lý')
-    expect(profile.is_active).toBe(true)
-  })
-
-  test('an expired or unknown link is invalid', async () => {
-    approvalRow!.expires_at = new Date(Date.now() - 1000).toISOString()
+  test('an expired or invalid link returns 404', async () => {
+    status = 'expired'
     const expired = await post()
     expect(expired.status).toBe(404)
     expect(await title(expired)).toBe('Liên kết không hợp lệ')
-    expect(profile?.is_active).toBe(false)
 
-    approvalRow = null
+    status = 'invalid'
     expect((await post()).status).toBe(404)
   })
 
-  test('a malformed token never reaches the database', async () => {
+  test('a malformed token never reaches the API', async () => {
     const response = await POST(
       new Request('https://tree.example.com/api/admin/approve/short', {
         method: 'POST'
@@ -281,54 +164,44 @@ describe('POST /api/admin/approve/[token]', () => {
     )
 
     expect(response.status).toBe(404)
-    expect(calls).toHaveLength(0)
+    expect(mockApiServer.calls).toHaveLength(0)
   })
 
-  test('a missing profile returns 404 and leaves the link unused', async () => {
-    profile = null
+  test('a missing user returns 404', async () => {
+    status = 'not_found'
 
     const response = await post()
 
     expect(response.status).toBe(404)
     expect(await title(response)).toBe('Không tìm thấy tài khoản')
-    expect(approvalRow?.used_at).toBeNull()
   })
 
-  test('a user already active is still approved and the link closed', async () => {
-    profile = { id: 'u1', is_active: true }
-
-    const response = await post()
-
-    expect(response.status).toBe(200)
-    expect(activations).toBe(0)
-    expect(approvalRow?.used_at).not.toBeNull()
-  })
-
-  test('a database error shows the failure page and changes nothing', async () => {
-    rpcResult = { error: { message: 'network down' } }
+  test('a backend error shows the failure page', async () => {
+    responseOverride = { status: 500, body: { error: 'network down' } }
 
     const response = await post()
 
     expect(response.status).toBe(500)
     expect(await title(response)).toBe('Duyệt thất bại')
-    expect(profile?.is_active).toBe(false)
-    expect(approvalRow?.used_at).toBeNull()
-  })
-
-  test('a database without the migration asks for the upgrade', async () => {
-    rpcResult = { error: { message: 'not found', code: 'PGRST202' } }
-
-    const response = await post()
-
-    expect(response.status).toBe(503)
-    expect(await title(response)).toBe('Cần nâng cấp database')
-    expect(profile?.is_active).toBe(false)
   })
 
   test('an unknown answer is treated as a failure', async () => {
-    rpcResult = { data: { status: 'something-else' } }
+    responseOverride = { status: 200, body: { status: 'something-else' } }
 
     expect((await post()).status).toBe(500)
+  })
+
+  test('cross-origin POST is rejected with 403', async () => {
+    const response = await POST(
+      new Request(`https://tree.example.com/api/admin/approve/${token}`, {
+        method: 'POST',
+        headers: { origin: 'https://evil.example' }
+      }),
+      { params: Promise.resolve({ token }) }
+    )
+
+    expect(response.status).toBe(403)
+    expect(mockApiServer.calls).toHaveLength(0)
   })
 })
 
@@ -341,7 +214,7 @@ describe('GET /api/admin/approve/[token]', () => {
   })
 
   test('a revoked link says so and offers no confirm button', async () => {
-    approvalRow!.used_at = new Date().toISOString()
+    status = 'revoked'
 
     const response = await get('locale=en')
     const html = await response.text()
@@ -352,8 +225,7 @@ describe('GET /api/admin/approve/[token]', () => {
   })
 
   test('a link used for an active account reports it was processed', async () => {
-    approvalRow!.used_at = new Date().toISOString()
-    profile = { id: 'u1', is_active: true }
+    status = 'processed'
 
     const response = await get()
 

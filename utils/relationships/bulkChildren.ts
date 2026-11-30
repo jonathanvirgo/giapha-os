@@ -1,6 +1,5 @@
-import { SupabaseClient } from '@supabase/supabase-js'
-
 import { BulkChildRow } from '@/components/relationship/relationshipTypes'
+import type { GiaphaApiClient } from '@/lib/api/http'
 import { vnToday } from '@/utils/dateHelpers'
 import { checkTextLength, MAX_NAME } from '@/utils/limits'
 import { memberSearchCache } from '@/utils/memberSearchCache'
@@ -22,7 +21,6 @@ export interface BulkChildInput {
 
 const MAX_INT = 2147483647
 
-// A whole number written with digits only: "12abc", "-5" and "1990.5" are not.
 function parseWholeNumber(value: string): number | null {
   const text = value.trim()
   if (!/^\d+$/.test(text)) return null
@@ -30,8 +28,6 @@ function parseWholeNumber(value: string): number | null {
   return number <= MAX_INT ? number : null
 }
 
-// Empty means unknown (null); anything that is not a whole number gives NaN,
-// which validateChildRow rejects.
 export function parseBirthYear(value: string): number | null {
   if (value.trim() === '') return null
   return parseWholeNumber(value) ?? NaN
@@ -42,11 +38,6 @@ function parseBirthOrder(value: string): number | null {
   return parseWholeNumber(value) ?? NaN
 }
 
-/**
- * Checks the birth year and birth order a row would save, like the member
- * form does for a single member: whole numbers only, a year from 1 up to the
- * current year (Vietnam time), a birth order from 1.
- */
 export function validateChildRow(
   row: Pick<BulkChildRow, 'birthYear' | 'birthOrder'>,
   today: Date = vnToday()
@@ -65,8 +56,6 @@ export function validateChildRow(
 export interface BulkChildFailure {
   child: BulkChildRow
   error: string
-  // The person row exists but has no parent link (the link failed and so did
-  // removing the person again); adding the row again would duplicate it.
   orphaned: boolean
 }
 
@@ -78,21 +67,11 @@ export interface BulkCreateResult {
 type ChildOutcome =
   { ok: true } | { ok: false; error: string; orphaned: boolean }
 
-// Creates one child person plus the parent relationship(s). A child only
-// counts as created when every parent link is saved; when a link fails the
-// new person is removed again (its links go with it, ON DELETE CASCADE).
 async function createChildWithParents(
-  supabase: SupabaseClient,
+  api: GiaphaApiClient,
   { child, parentId, otherParentId, parentGeneration }: BulkChildInput
 ): Promise<ChildOutcome> {
-  const personPayload: {
-    full_name: string
-    gender: 'male' | 'female' | 'other'
-    birth_year?: number
-    birth_order?: number
-    is_in_law?: boolean
-    generation?: number
-  } = {
+  const personPayload: Record<string, unknown> = {
     full_name: child.name.trim(),
     gender: child.gender,
     is_in_law: false
@@ -107,70 +86,57 @@ async function createChildWithParents(
   if (birthOrder != null) personPayload.birth_order = birthOrder
 
   try {
-    const { data: newPersonData, error: insertError } = await supabase
-      .from('persons')
-      .insert(personPayload)
-      .select('id')
-      .single()
-
-    if (insertError || !newPersonData) {
-      return {
-        ok: false,
-        error: insertError ? errorMessage(insertError) : 'no id returned',
-        orphaned: false
-      }
+    const newPersonData = await api.createPerson(personPayload)
+    if (!newPersonData?.id) {
+      return { ok: false, error: 'no id returned', orphaned: false }
     }
 
     const newChildId: string = newPersonData.id
-    // The ⌘K search must find the new child now, not after its cache expires.
     memberSearchCache.clear()
     const parentIds = [parentId]
     if (otherParentId && otherParentId !== 'unknown') {
       parentIds.push(otherParentId)
     }
 
-    const { error: linkError } = await supabase.from('relationships').insert(
-      parentIds.map((id) => ({
-        person_a: id,
-        person_b: newChildId,
-        type: 'biological_child'
-      }))
-    )
-    if (!linkError) return { ok: true }
-
-    // RLS turns a refused delete into "0 rows", so check what was removed.
-    const { data: removed, error: removeError } = await supabase
-      .from('persons')
-      .delete()
-      .eq('id', newChildId)
-      .select('id')
-    return {
-      ok: false,
-      error: errorMessage(linkError),
-      orphaned: removeError != null || !removed || removed.length === 0
+    try {
+      await api.createRelationships(
+        parentIds.map((id) => ({
+          person_a: id,
+          person_b: newChildId,
+          type: 'biological_child' as const
+        }))
+      )
+      return { ok: true }
+    } catch (linkError) {
+      let orphaned = false
+      try {
+        await api.deletePerson(newChildId)
+      } catch {
+        orphaned = true
+      }
+      return {
+        ok: false,
+        error: errorMessage(linkError),
+        orphaned
+      }
     }
   } catch (err) {
     return { ok: false, error: errorMessage(err), orphaned: false }
   }
 }
 
-// Bulk-inserts children in bounded batches of 5 (rows are independent but we
-// avoid firing every insert at once from the browser). Returns how many
-// children were created with their parent links, and the rows that failed.
 export async function bulkCreateChildren(
-  supabase: SupabaseClient,
+  api: GiaphaApiClient,
   input: {
     children: BulkChildRow[]
     parentId: string
     otherParentId: string
     parentGeneration: number | null
-    // Birth dates of the parent(s), checked against each child's birth year.
     parents: DatedPerson[]
   }
 ): Promise<BulkCreateResult> {
   const { children, parentId, otherParentId, parentGeneration } = input
 
-  // Every row is checked before anything is saved.
   for (const child of children) {
     checkTextLength('fullName', child.name.trim(), MAX_NAME)
     const code = validateChildRow(child)
@@ -194,10 +160,9 @@ export async function bulkCreateChildren(
   const BATCH_SIZE = 5
   for (let i = 0; i < children.length; i += BATCH_SIZE) {
     const batch = children.slice(i, i + BATCH_SIZE)
-
     const results = await Promise.all(
       batch.map((child) =>
-        createChildWithParents(supabase, {
+        createChildWithParents(api, {
           child,
           parentId,
           otherParentId,

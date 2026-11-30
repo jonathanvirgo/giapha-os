@@ -2,11 +2,10 @@ import { Suspense } from 'react'
 
 import KinshipFinder from '@/components/KinshipFinder'
 import { AvatarUrlProvider } from '@/context/AvatarUrlContext'
+import { getApiClient, getProfile } from '@/lib/api/server'
 import { getServerTranslations } from '@/lib/i18n/server'
 import { NO_SIGNED_AVATAR_URLS } from '@/utils/avatar'
 import { signAvatarUrls } from '@/utils/avatarSigning'
-import { fetchAllRowsOrThrow } from '@/utils/supabase/fetchAll'
-import { getProfile, getSupabase } from '@/utils/supabase/queries'
 
 export async function generateMetadata() {
   const { t } = await getServerTranslations()
@@ -14,34 +13,19 @@ export async function generateMetadata() {
 }
 
 export default async function KinshipPage() {
-  const [{ t }, supabase, profile] = await Promise.all([
+  const [{ t }, api, profile] = await Promise.all([
     getServerTranslations(),
-    getSupabase(),
+    getApiClient(),
     getProfile()
   ])
 
-  const [{ data: persons }, { data: relationships }] = await Promise.all([
-    fetchAllRowsOrThrow((from, to) =>
-      supabase
-        .from('persons')
-        .select(
-          'id, full_name, gender, birth_year, birth_month, birth_day, birth_order, generation, is_in_law, avatar_url, updated_at'
-        )
-        .order('birth_year', { ascending: true, nullsFirst: false })
-        .order('id')
-        .range(from, to)
-    ),
-    fetchAllRowsOrThrow((from, to) =>
-      supabase
-        .from('relationships')
-        .select('type, person_a, person_b')
-        .order('id')
-        .range(from, to)
-    )
+  const [persons, relationships] = await Promise.all([
+    api.listPersons({ order: 'birth_year' }),
+    api.listRelationships()
   ])
 
   const signedAvatarUrls = profile?.is_active
-    ? await signAvatarUrls(supabase, persons ?? [])
+    ? await signAvatarUrls(api, persons ?? [])
     : NO_SIGNED_AVATAR_URLS
 
   return (

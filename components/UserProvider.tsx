@@ -1,17 +1,18 @@
 'use client'
 
-import { SupabaseClient, User } from '@supabase/supabase-js'
 import { createContext, ReactNode, useContext, useMemo } from 'react'
 
+import { createBrowserClient } from '@/lib/api/browser'
+import type { GiaphaApiClient } from '@/lib/api/http'
+import type { AuthUser } from '@/lib/api/types'
 import { Profile } from '@/types'
-import { createClient } from '@/utils/supabase/client'
 
 interface UserState {
-  user: User | null
+  user: AuthUser | null
   profile: Profile | null
   isAdmin: boolean
   isEditor: boolean
-  supabase: SupabaseClient
+  api: GiaphaApiClient
 }
 
 const UserContext = createContext<UserState | undefined>(undefined)
@@ -22,17 +23,17 @@ export function UserProvider({
   profile
 }: {
   children: ReactNode
-  user: User | null
+  user: AuthUser | null
   profile: Profile | null
 }) {
-  const supabase = useMemo(() => createClient(), [])
+  const api = useMemo(() => createBrowserClient(), [])
   const isActive = profile?.is_active === true
   const isAdmin = isActive && profile?.role === 'admin'
   const isEditor = isActive && (profile?.role === 'editor' || isAdmin)
 
   const value = useMemo(
-    () => ({ user, profile, isAdmin, isEditor, supabase }),
-    [user, profile, isAdmin, isEditor, supabase]
+    () => ({ user, profile, isAdmin, isEditor, api }),
+    [user, profile, isAdmin, isEditor, api]
   )
 
   return <UserContext.Provider value={value}>{children}</UserContext.Provider>

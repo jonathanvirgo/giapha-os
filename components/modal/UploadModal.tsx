@@ -11,20 +11,15 @@ import UploadModalActions from '@/components/modal/UploadModalActions'
 import UploadTagField from '@/components/modal/UploadTagField'
 import { useFilePreview } from '@/hooks/useFilePreview'
 import { useModalA11y } from '@/hooks/useModalA11y'
+import { createBrowserClient } from '@/lib/api/browser'
 import { useI18n } from '@/lib/i18n/useI18n'
 import type { GalleryItem, Person } from '@/types'
 import { isUploadFormDirty, uploadFormValuesFrom } from '@/utils/formDirty'
 import { saveGalleryItem } from '@/utils/gallery'
-import {
-  GalleryTagsNotSavedError,
-  sameIds,
-  saveGalleryTags
-} from '@/utils/galleryTags'
+import { sameIds } from '@/utils/galleryTags'
 import { resizeGalleryImage } from '@/utils/image'
 import { validateGallerySource } from '@/utils/imageUpload'
-import { createClient } from '@/utils/supabase/client'
-import { InvalidImageError, uploadGalleryImage } from '@/utils/supabase/storage'
-import { getGalleryStoragePath } from '@/utils/supabase/storage-path'
+import { InvalidImageError, uploadGalleryImage } from '@/utils/mediaUpload'
 import { GalleryItemNotUpdatedError } from '@/utils/writeErrors'
 
 interface UploadModalProps {
@@ -110,11 +105,10 @@ export default function UploadModal({
 
     try {
       let finalPath = initialData
-        ? initialData.storage_path ||
-          getGalleryStoragePath(initialData.image_url)
+        ? initialData.storage_path || initialData.image_url
         : ''
 
-      // 1. Upload to storage (only if new file selected)
+      // 1. Upload via Unified Go Upload API (only if new file selected)
       if (file) {
         const { path, error: uploadError } = await uploadGalleryImage(
           await resizeGalleryImage(file)
@@ -132,12 +126,10 @@ export default function UploadModal({
         finalPath = path
       }
 
-      // 2. Save to database (removes the new file if this fails, and the
-      // replaced file once it succeeds)
-      const supabase = createClient()
-      const { data: userData } = await supabase.auth.getUser()
-
-      const savedId = await saveGalleryItem(supabase, {
+      // 2. Save gallery item & member tags atomically in Go API
+      const api = createBrowserClient()
+      const tagsChanged = !sameIds(personIds, initial.personIds ?? [])
+      await saveGalleryItem(api, {
         initialData,
         fields: {
           title,
@@ -146,21 +138,9 @@ export default function UploadModal({
         },
         imagePath: finalPath,
         uploadedPath: file ? finalPath : null,
-        createdBy: userData?.user?.id
+        personIds,
+        updateTags: !initialData || tagsChanged
       })
-
-      // 3. Tags: only when they changed, so a photo without tags never
-      // touches the tag table. The photo is saved by now: a failure here
-      // is reported, but the form closes (saving again would add a copy).
-      if (!sameIds(personIds, initial.personIds ?? [])) {
-        try {
-          if (!savedId) throw new GalleryTagsNotSavedError('no photo id')
-          await saveGalleryTags(supabase, savedId, personIds)
-        } catch (tagError) {
-          console.error('Gallery tags not saved', tagError)
-          alert(t('galleryTagsNotSaved'))
-        }
-      }
 
       // Success
       resetForm()

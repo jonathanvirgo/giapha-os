@@ -1,15 +1,13 @@
 import { beforeEach, describe, expect, test } from 'bun:test'
 
-import type { Person } from '@/types'
+import type { Person, Relationship } from '@/types'
 
-import { NO_SIGNED_AVATAR_URLS } from './avatar'
 import { clearSignedAvatarCache } from './avatarSigning'
-import { PERSON_LIST_COLUMNS } from './personColumns'
 import {
   fetchRelationshipData,
   signRelationshipAvatars
 } from './relationshipFetch'
-import { fakeSupabase, type FakeCall } from './testing/fakeSupabase'
+import { fakeApiClient } from './testing/fakeApiClient'
 
 const t = (key: string, values?: Record<string, string | number>) =>
   values?.name ? `${key}:${values.name}` : key
@@ -19,43 +17,58 @@ function person(id: string, gender: Person['gender'], name = id): Person {
 }
 
 const me = 'me'
-const filter = (call: FakeCall, column: string) =>
-  call.filters.find(([, c]) => c === column)
 
 function setup(opts: {
-  asA?: unknown[]
-  asB?: unknown[]
-  marriages?: unknown[]
-  grandchildren?: unknown[]
-  fail?: 'a' | 'b' | 'marriages' | 'grandchildren'
+  direct?: Relationship[]
+  childRels?: Relationship[]
+  persons?: Person[]
+  fail?: 'direct' | 'persons' | 'children'
 }) {
-  return fakeSupabase((call) => {
-    if (call.table !== 'relationships') return {}
-    if (filter(call, 'person_a')?.[0] === 'eq') {
-      return opts.fail === 'a'
-        ? { error: { message: 'a failed' } }
-        : { data: opts.asA ?? [] }
+  const personMap = new Map((opts.persons ?? []).map((p) => [p.id, p]))
+  return fakeApiClient((req) => {
+    if (req.path === '/relationships') {
+      if (req.query.has('person_id')) {
+        if (opts.fail === 'direct') {
+          return { status: 500, body: { error: 'direct failed' } }
+        }
+        return { status: 200, body: { data: opts.direct ?? [] } }
+      }
+      if (req.query.has('person_ids')) {
+        if (opts.fail === 'children') {
+          return { status: 500, body: { error: 'children failed' } }
+        }
+        return { status: 200, body: { data: opts.childRels ?? [] } }
+      }
     }
-    if (filter(call, 'person_b')?.[0] === 'eq') {
-      return opts.fail === 'b'
-        ? { error: { message: 'b failed' } }
-        : { data: opts.asB ?? [] }
+    if (req.path === '/persons') {
+      if (opts.fail === 'persons') {
+        return { status: 500, body: { error: 'persons failed' } }
+      }
+      const ids = (req.query.get('ids') ?? '').split(',').filter(Boolean)
+      const data = ids
+        .map((id) => personMap.get(id))
+        .filter((p): p is Person => Boolean(p))
+      return { status: 200, body: { data } }
     }
-    if (call.filters.some(([op]) => op === 'or')) {
-      return opts.fail === 'marriages'
-        ? { error: { message: 'marriages failed' } }
-        : { data: opts.marriages ?? [] }
-    }
-    if (opts.fail === 'grandchildren')
-      return { error: { message: 'grandchildren failed' } }
-    // a head-only count query: answer with the number of matching links
-    const parents = filter(call, 'person_a')?.[2] as string[]
-    const rows = (opts.grandchildren ?? []) as { person_a: string }[]
-    return { count: rows.filter((g) => parents.includes(g.person_a)).length }
+    return { status: 200, body: { data: [] } }
   })
 }
 
-const isCount = (call: FakeCall) => call.selectOptions?.head === true
+const rel = (
+  id: string,
+  type: Relationship['type'],
+  person_a: string,
+  person_b: string,
+  note: string | null = null
+): Relationship => ({
+  id,
+  type,
+  person_a,
+  person_b,
+  note,
+  created_at: '2026-01-01T00:00:00Z',
+  updated_at: '2026-01-01T00:00:00Z'
+})
 
 describe('fetchRelationshipData', () => {
   test('gives a person with no relationships empty stats and no extra queries', async () => {
@@ -71,32 +84,20 @@ describe('fetchRelationshipData', () => {
       sonInLaw: 0,
       daughterInLaw: 0
     })
-    expect(calls).toHaveLength(2)
+    expect(calls).toHaveLength(1)
   })
 
   test('maps the direction from the side the person is on', async () => {
     const { client } = setup({
-      asA: [
-        {
-          id: 'r1',
-          type: 'biological_child',
-          target: person('kid', 'male'),
-          note: null
-        },
-        {
-          id: 'r2',
-          type: 'marriage',
-          target: person('wife', 'female'),
-          note: 'm. 1990'
-        }
+      direct: [
+        rel('r1', 'biological_child', me, 'kid'),
+        rel('r2', 'marriage', me, 'wife', 'm. 1990'),
+        rel('r3', 'adopted_child', 'dad', me)
       ],
-      asB: [
-        {
-          id: 'r3',
-          type: 'adopted_child',
-          target: person('dad', 'male'),
-          note: null
-        }
+      persons: [
+        person('kid', 'male'),
+        person('wife', 'female'),
+        person('dad', 'male')
       ]
     })
     const { relationships } = await fetchRelationshipData(client, me, t)
@@ -109,26 +110,13 @@ describe('fetchRelationshipData', () => {
     ])
   })
 
-  test('throws when either query fails', async () => {
-    for (const fail of ['a', 'b'] as const) {
-      const { client } = setup({ fail })
-      await expect(fetchRelationshipData(client, me, t)).rejects.toMatchObject({
-        message: `${fail} failed`
+  test('throws when a query fails', async () => {
+    for (const fail of ['direct', 'persons', 'children'] as const) {
+      const { client } = setup({
+        direct: [rel('r1', 'biological_child', me, 'kid')],
+        persons: [person('kid', 'male')],
+        fail
       })
-    }
-  })
-
-  test('throws when the in-law or grandchildren query fails', async () => {
-    const asA = [
-      {
-        id: 'r1',
-        type: 'biological_child',
-        target: person('kid', 'male'),
-        note: null
-      }
-    ]
-    for (const fail of ['marriages', 'grandchildren'] as const) {
-      const { client } = setup({ asA, fail })
       await expect(fetchRelationshipData(client, me, t)).rejects.toMatchObject({
         message: `${fail} failed`
       })
@@ -138,44 +126,22 @@ describe('fetchRelationshipData', () => {
   test('adds the spouses of children as in-laws with a translated note', async () => {
     const son = person('son', 'male', 'Son')
     const daughter = person('daughter', 'female', 'Daughter')
-    const { client, calls } = setup({
-      asA: [
-        { id: 'r1', type: 'biological_child', target: son, note: null },
-        { id: 'r2', type: 'biological_child', target: daughter, note: null }
+    const sonwife = person('sonwife', 'female')
+    const daughterhusband = person('daughterhusband', 'male')
+    const { client } = setup({
+      direct: [
+        rel('r1', 'biological_child', me, 'son'),
+        rel('r2', 'biological_child', me, 'daughter')
       ],
-      marriages: [
-        {
-          id: 'm1',
-          type: 'marriage',
-          person_a: 'son',
-          person_b: 'sonwife',
-          person_a_data: son,
-          person_b_data: person('sonwife', 'female'),
-          note: '1 year'
-        },
-        {
-          // child stored as person_b
-          id: 'm2',
-          type: 'marriage',
-          person_a: 'daughterhusband',
-          person_b: 'daughter',
-          person_a_data: person('daughterhusband', 'male'),
-          person_b_data: daughter,
-          note: null
-        },
-        {
-          id: 'm3',
-          type: 'marriage',
-          person_a: 'son',
-          person_b: 'other',
-          person_a_data: son,
-          person_b_data: null,
-          note: null
-        }
-      ]
+      childRels: [
+        rel('m1', 'marriage', 'son', 'sonwife', '1 year'),
+        rel('m2', 'marriage', 'daughterhusband', 'daughter'),
+        rel('m3', 'marriage', 'son', 'missing')
+      ],
+      persons: [son, daughter, sonwife, daughterhusband]
     })
-    const { relationships, stats } = await fetchRelationshipData(client, me, t)
 
+    const { relationships, stats } = await fetchRelationshipData(client, me, t)
     const inLaws = relationships.filter((r) => r.direction === 'child_in_law')
     expect(inLaws.map((r) => [r.id, r.targetPerson.id, r.note])).toEqual([
       ['m1_inlaw', 'sonwife', 'daughterInLawOf:Son - 1 year'],
@@ -183,28 +149,15 @@ describe('fetchRelationshipData', () => {
     ])
     expect(stats.daughterInLaw).toBe(1)
     expect(stats.sonInLaw).toBe(1)
-
-    const orCall = calls.find((c) => c.filters.some(([op]) => op === 'or'))
-    expect(orCall?.filters.find(([op]) => op === 'or')?.[2]).toBe(
-      'person_a.in.(son,daughter),person_b.in.(son,daughter)'
-    )
   })
 
   test('uses a plain spouse note when the in-law has no male/female gender', async () => {
     const kid = person('kid', 'male', 'Kid')
+    const partner = person('partner', 'other')
     const { client } = setup({
-      asA: [{ id: 'r1', type: 'biological_child', target: kid, note: null }],
-      marriages: [
-        {
-          id: 'm1',
-          type: 'marriage',
-          person_a: 'kid',
-          person_b: 'partner',
-          person_a_data: kid,
-          person_b_data: person('partner', 'other'),
-          note: null
-        }
-      ]
+      direct: [rel('r1', 'biological_child', me, 'kid')],
+      childRels: [rel('m1', 'marriage', 'kid', 'partner')],
+      persons: [kid, partner]
     })
     const { relationships } = await fetchRelationshipData(client, me, t)
     expect(relationships.at(-1)?.note).toBe('spouseOf:Kid')
@@ -212,31 +165,21 @@ describe('fetchRelationshipData', () => {
 
   test('counts biological children by gender and grandchildren by line', async () => {
     const { client } = setup({
-      asA: [
-        {
-          id: 'r1',
-          type: 'biological_child',
-          target: person('son', 'male'),
-          note: null
-        },
-        {
-          id: 'r2',
-          type: 'biological_child',
-          target: person('daughter', 'female'),
-          note: null
-        },
-        {
-          id: 'r3',
-          type: 'adopted_child',
-          target: person('adopted', 'male'),
-          note: null
-        }
+      direct: [
+        rel('r1', 'biological_child', me, 'son'),
+        rel('r2', 'biological_child', me, 'daughter'),
+        rel('r3', 'adopted_child', me, 'adopted')
       ],
-      grandchildren: [
-        { id: 'g1', person_a: 'son' },
-        { id: 'g2', person_a: 'son' },
-        { id: 'g3', person_a: 'daughter' },
-        { id: 'g4', person_a: 'adopted' }
+      childRels: [
+        rel('g1', 'biological_child', 'son', 'gc1'),
+        rel('g2', 'biological_child', 'son', 'gc2'),
+        rel('g3', 'biological_child', 'daughter', 'gc3'),
+        rel('g4', 'adopted_child', 'adopted', 'gc4')
+      ],
+      persons: [
+        person('son', 'male'),
+        person('daughter', 'female'),
+        person('adopted', 'male')
       ]
     })
     const { stats } = await fetchRelationshipData(client, me, t)
@@ -244,87 +187,27 @@ describe('fetchRelationshipData', () => {
       biologicalChildren: 2,
       maleBiologicalChildren: 1,
       femaleBiologicalChildren: 1,
-      // the adopted son is a male child, so his child counts on the paternal side
       paternalGrandchildren: 3,
       maternalGrandchildren: 1
     })
   })
 
-  test('counts grandchildren without downloading the rows', async () => {
-    const { client, calls } = setup({
-      asA: [
-        {
-          id: 'r1',
-          type: 'biological_child',
-          target: person('son', 'male'),
-          note: null
-        }
+  test('deduplicates repeated marriage ids', async () => {
+    const a = person('ca', 'male')
+    const b = person('cb', 'female')
+    const marriage = rel('m1', 'marriage', 'ca', 'cb')
+    const { client } = setup({
+      direct: [
+        rel('r1', 'biological_child', me, 'ca'),
+        rel('r2', 'biological_child', me, 'cb')
       ],
-      grandchildren: [{ id: 'g1', person_a: 'son' }]
+      childRels: [marriage, marriage],
+      persons: [a, b]
     })
-    const { stats } = await fetchRelationshipData(client, me, t)
-    expect(stats.paternalGrandchildren).toBe(1)
-    const counts = calls.filter(isCount)
-    // no daughters, so only the paternal side is queried
-    expect(counts).toHaveLength(1)
-    expect(counts[0].selectOptions).toEqual({ count: 'exact', head: true })
-    expect(filter(counts[0], 'person_a')?.[2]).toEqual(['son'])
-  })
-
-  test('sends the in-law and grandchildren queries before any of them answers', async () => {
-    let open = () => {}
-    const gate = new Promise<void>((resolve) => (open = resolve))
-    const { client, calls } = fakeSupabase(async (call) => {
-      if (filter(call, 'person_a')?.[0] === 'eq') {
-        return {
-          data: [
-            {
-              id: 'r1',
-              type: 'biological_child',
-              target: person('son', 'male'),
-              note: null
-            },
-            {
-              id: 'r2',
-              type: 'biological_child',
-              target: person('daughter', 'female'),
-              note: null
-            }
-          ]
-        }
-      }
-      if (filter(call, 'person_b')?.[0] === 'eq') return { data: [] }
-      await gate
-      return isCount(call) ? { count: 0 } : { data: [] }
-    })
-
-    const pending = fetchRelationshipData(client, me, t)
-    for (let i = 0; i < 10; i++) await Promise.resolve()
-    // 2 own-link queries + marriages + paternal and maternal counts
-    expect(calls).toHaveLength(5)
-    open()
-    await pending
-  })
-
-  test('selects named columns only, never the whole person row', async () => {
-    const kid = person('kid', 'male')
-    const { client, calls } = setup({
-      asA: [{ id: 'r1', type: 'biological_child', target: kid, note: null }]
-    })
-    await fetchRelationshipData(client, me, t)
-    expect(calls).toHaveLength(4)
-    for (const call of calls) {
-      expect(call.columns).toBeDefined()
-      expect(call.columns).not.toContain('*')
-    }
-    const embeds = calls
-      .flatMap((c) => c.columns?.match(/persons![a-z_]+\(([^)]*)\)/g) ?? [])
-      .map((e) => e.slice(e.indexOf('(') + 1, -1))
-    expect(embeds).toHaveLength(4)
-    for (const columns of embeds) {
-      expect(columns).toBe(PERSON_LIST_COLUMNS)
-      expect(columns).not.toContain('note')
-    }
+    const result = await fetchRelationshipData(client, me, t)
+    expect(
+      result.relationships.filter((r) => r.direction === 'child_in_law')
+    ).toHaveLength(1)
   })
 })
 
@@ -339,146 +222,18 @@ describe('signRelationshipAvatars', () => {
     targetPerson: { ...person(id, 'male'), avatar_url }
   })
 
-  test('signs every relative avatar in one createSignedUrls call', async () => {
+  test('resolves every relative avatar and deduplicates paths', async () => {
     const relationships = [
-      relative('p1', 'a/1.jpg'),
+      relative('p1', 'https://cdn.test/a/1.jpg'),
       relative('p2', 'a/2.jpg'),
-      relative('p3', 'a/3.jpg'),
-      relative('p4', 'a/4.jpg'),
-      relative('p5', 'a/5.jpg'),
       relative('p6', null),
-      // the same person twice (parent and spouse of a parent…)
-      relative('p1', 'a/1.jpg')
+      relative('p1', 'https://cdn.test/a/1.jpg')
     ]
-    const { client, calls } = fakeSupabase((call) => ({
-      data: (call.payload as [string[]])[0].map((path) => ({
-        path,
-        signedUrl: `https://cdn.test/${path}`,
-        error: null
-      }))
-    }))
+    const { client } = fakeApiClient()
     const signed = await signRelationshipAvatars(client, relationships)
-    expect(calls).toHaveLength(1)
-    expect(calls[0].table).toBe('storage:avatars')
-    expect(calls[0].op).toBe('createSignedUrls')
-    expect(Object.keys(signed.urls)).toEqual([
-      'a/1.jpg',
-      'a/2.jpg',
-      'a/3.jpg',
-      'a/4.jpg',
-      'a/5.jpg'
-    ])
-  })
-
-  test('falls back to /api/avatar when signing fails', async () => {
-    const { client } = fakeSupabase(() => ({
-      error: { message: 'denied by RLS' }
-    }))
-    const signed = await signRelationshipAvatars(client, [
-      relative('p1', 'a/1.jpg')
-    ])
-    expect(signed.urls).toEqual({})
-  })
-
-  test('never throws when the storage request rejects', async () => {
-    const { client } = fakeSupabase(() => {
-      throw new Error('offline')
+    expect(signed.urls).toEqual({
+      'https://cdn.test/a/1.jpg': 'https://cdn.test/a/1.jpg',
+      'a/2.jpg': '/api/avatar?path=a%2F2.jpg'
     })
-    const signed = await signRelationshipAvatars(client, [
-      relative('p1', 'a/1.jpg')
-    ])
-    expect(signed).toBe(NO_SIGNED_AVATAR_URLS)
-  })
-})
-
-describe('fetchRelationshipData children in-law', () => {
-  test('300 children with 1200 marriages load in chunks and pages', async () => {
-    const children = Array.from({ length: 300 }, (_, i) =>
-      person(`c${i}`, 'male')
-    )
-    const marriages = Array.from({ length: 1200 }, (_, i) => ({
-      id: `m${i}`,
-      type: 'marriage',
-      note: null,
-      person_a: `c${i % 300}`,
-      person_b: `s${i}`,
-      person_a_data: children[i % 300],
-      person_b_data: person(`s${i}`, 'female')
-    }))
-    const { client, calls } = fakeSupabase((call) => {
-      if (filter(call, 'person_a')?.[0] === 'eq') {
-        return {
-          data: children.map((c, i) => ({
-            id: `r${i}`,
-            type: 'biological_child',
-            note: null,
-            target: c
-          }))
-        }
-      }
-      if (filter(call, 'person_b')?.[0] === 'eq') return { data: [] }
-      const or = call.filters.find(([op]) => op === 'or')
-      if (or) {
-        const ids = new Set(
-          String(or[2])
-            .match(/person_a\.in\.\(([^)]*)\)/)![1]
-            .split(',')
-        )
-        // the fake cuts the rows to the requested range (≤ 1000)
-        return { data: marriages.filter((m) => ids.has(m.person_a)) }
-      }
-      return { count: 0 }
-    })
-
-    const result = await fetchRelationshipData(client, me, t)
-    const inLaws = result.relationships.filter(
-      (r) => r.direction === 'child_in_law'
-    )
-    expect(inLaws).toHaveLength(1200)
-    expect(result.stats.daughterInLaw).toBe(1200)
-    const orCalls = calls.filter((c) => c.filters.some(([op]) => op === 'or'))
-    // 200 + 100 children per chunk; every .or() list stays short.
-    expect(orCalls.length).toBeGreaterThanOrEqual(2)
-    for (const c of orCalls) {
-      const expr = String(c.filters.find(([op]) => op === 'or')?.[2])
-      expect(expr.split(',').length).toBeLessThanOrEqual(400)
-    }
-  })
-
-  test('a marriage between two children is listed once', async () => {
-    const a = person('ca', 'male')
-    const b = person('cb', 'female')
-    const marriage = {
-      id: 'm1',
-      type: 'marriage',
-      note: null,
-      person_a: 'ca',
-      person_b: 'cb',
-      person_a_data: a,
-      person_b_data: b
-    }
-    const kids = Array.from({ length: 250 }, (_, i) => person(`k${i}`, 'male'))
-    const all = [a, ...kids, b]
-    const { client } = fakeSupabase((call) => {
-      if (filter(call, 'person_a')?.[0] === 'eq') {
-        return {
-          data: all.map((c, i) => ({
-            id: `r${i}`,
-            type: 'biological_child',
-            note: null,
-            target: c
-          }))
-        }
-      }
-      if (filter(call, 'person_b')?.[0] === 'eq') return { data: [] }
-      if (call.filters.some(([op]) => op === 'or')) {
-        return { data: [marriage] }
-      }
-      return { count: 0 }
-    })
-    const result = await fetchRelationshipData(client, me, t)
-    expect(
-      result.relationships.filter((r) => r.direction === 'child_in_law')
-    ).toHaveLength(1)
   })
 })

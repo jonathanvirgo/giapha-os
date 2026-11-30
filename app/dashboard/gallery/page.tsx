@@ -1,6 +1,6 @@
 import GalleryClient from '@/components/GalleryClient'
+import { getApiClient, getIsAdmin } from '@/lib/api/server'
 import { getServerTranslations } from '@/lib/i18n/server'
-import type { Person } from '@/types'
 import {
   GallerySigningError,
   loadGalleryPage,
@@ -11,9 +11,6 @@ import {
   parseGalleryMember,
   parseGalleryPhoto
 } from '@/utils/galleryTags'
-import { PERSON_PICKER_COLUMNS } from '@/utils/personColumns'
-import { fetchAllRowsOrThrow } from '@/utils/supabase/fetchAll'
-import { getIsAdmin, getSupabase } from '@/utils/supabase/queries'
 
 export async function generateMetadata() {
   const { t } = await getServerTranslations()
@@ -32,8 +29,8 @@ export default async function GalleryPage({
     photo?: string | string[]
   }>
 }) {
-  const [supabase, isAdmin, params] = await Promise.all([
-    getSupabase(),
+  const [api, isAdmin, params] = await Promise.all([
+    getApiClient(),
     getIsAdmin(),
     searchParams
   ])
@@ -44,7 +41,7 @@ export default async function GalleryPage({
   let gallery
   try {
     gallery = await loadGalleryPage(
-      supabase,
+      api,
       parseGalleryPage(params.page),
       memberId
     )
@@ -65,21 +62,9 @@ export default async function GalleryPage({
     )
   }
   const { page, pageCount, total } = gallery
-  const [items, { data: persons }] = await Promise.all([
-    attachGalleryTags(supabase, gallery.items),
-    // Names for the member filter, the tags and the tag picker.
-    fetchAllRowsOrThrow<Person>(
-      (from, to) =>
-        supabase
-          .from('persons')
-          .select(PERSON_PICKER_COLUMNS)
-          .order('full_name')
-          .order('id')
-          .range(from, to) as unknown as PromiseLike<{
-          data: Person[] | null
-          error: { message: string } | null
-        }>
-    )
+  const [items, persons] = await Promise.all([
+    attachGalleryTags(api, gallery.items),
+    api.listPersons({ order: 'full_name' })
   ])
 
   return (

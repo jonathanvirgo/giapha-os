@@ -12,6 +12,7 @@ import {
 import { useState } from 'react'
 
 import LineagePreviewTable from '@/components/lineage/LineagePreviewTable'
+import { createBrowserClient } from '@/lib/api/browser'
 import { useI18n } from '@/lib/i18n/useI18n'
 import { Person, Relationship } from '@/types'
 import {
@@ -24,7 +25,6 @@ import {
   computeGenerations,
   computeInLaws
 } from '@/utils/lineageCompute'
-import { createClient } from '@/utils/supabase/client'
 
 interface LineageManagerProps {
   persons: Person[]
@@ -84,7 +84,7 @@ export default function LineageManager({
   relationships
 }: LineageManagerProps) {
   const { t } = useI18n()
-  const supabase = createClient()
+  const api = createBrowserClient()
 
   const [updates, setUpdates] = useState<ComputedUpdate[] | null>(null)
   const [computing, setComputing] = useState(false)
@@ -153,7 +153,7 @@ export default function LineageManager({
 
     try {
       const rows = buildLineageUpdates(updates)
-      const result = await applyGenerationUpdates(supabase, rows)
+      const result = await applyGenerationUpdates(api, rows)
       if (result.ok) {
         setApplied(true)
         if (result.legacy) setWarning(t('generationUpgradeDatabase'))

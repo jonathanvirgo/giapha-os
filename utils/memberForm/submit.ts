@@ -128,7 +128,7 @@ export async function submitMemberForm(ctx: MemberFormSubmitContext) {
         deathOrGenderChanged(ctx.initialData, person)
       ) {
         const { parents, children } = await loadSavedRelatives(
-          ctx.supabase,
+          ctx.api,
           personId
         )
         const conflict = birthChanged
@@ -159,7 +159,7 @@ export async function submitMemberForm(ctx: MemberFormSubmitContext) {
       }
     } else {
       const duplicates = await findPossibleDuplicates(
-        ctx.supabase,
+        ctx.api,
         fullName,
         toNullable(ctx.birthYear)
       )
@@ -192,7 +192,7 @@ export async function submitMemberForm(ctx: MemberFormSubmitContext) {
       createdPerson,
       savedUpdatedAt
     } = await saveMember({
-      supabase: ctx.supabase,
+      api: ctx.api,
       isEditing: ctx.isEditing,
       initialData: ctx.initialData,
       fields: ctx.fields,

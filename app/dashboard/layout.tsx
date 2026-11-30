@@ -8,8 +8,8 @@ import Footer from '@/components/Footer'
 import LanguageSwitcher from '@/components/LanguageSwitcher'
 import LogoutButton from '@/components/LogoutButton'
 import { UserProvider } from '@/components/UserProvider'
+import { getProfile, getUser } from '@/lib/api/server'
 import { getServerTranslations } from '@/lib/i18n/server'
-import { getProfile, getUser } from '@/utils/supabase/queries'
 
 export default async function DashboardLayout({
   children

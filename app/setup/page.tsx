@@ -1,52 +1,16 @@
-import { promises as fs } from 'fs'
-import path from 'path'
-
 import { ArrowLeft, Database, Play } from 'lucide-react'
 import Link from 'next/link'
 
 import Footer from '@/components/Footer'
+import { apiBaseUrl } from '@/lib/api/config'
 import { getServerTranslations } from '@/lib/i18n/server'
-import { databaseUrl } from '@/utils/supabase/env'
 
-import CopyButton from './CopyButton'
 import InstallButton from './InstallButton'
 
 export default async function SetupPage() {
   const { t } = await getServerTranslations()
-  // With a database connection (SUPABASE_DB_URL, or the one the Vercel
-  // integration sets) the page installs the schema itself.
-  const canInstall = Boolean(databaseUrl())
-  let sqlBundle = ''
-  try {
-    const schemaPath = path.join(process.cwd(), 'docs', 'schema.sql')
-    const migrationsPath = path.join(process.cwd(), 'docs', 'migrations')
-    const migrationFiles = (await fs.readdir(migrationsPath))
-      .filter((fileName) => fileName.endsWith('.sql'))
-      .sort()
-    const schemaContent = await fs.readFile(schemaPath, 'utf-8')
-    const migrationContents = await Promise.all(
-      migrationFiles.map((fileName) =>
-        fs.readFile(path.join(migrationsPath, fileName), 'utf-8')
-      )
-    )
-
-    sqlBundle = [
-      '-- GIAPHA-OS: schema + all migrations (idempotent bundle)',
-      '-- Run this entire script once in Supabase SQL Editor.',
-      '',
-      '-- docs/schema.sql',
-      schemaContent,
-      ...migrationContents.flatMap((content, index) => [
-        '',
-        `-- docs/migrations/${migrationFiles[index]}`,
-        content
-      ])
-    ].join('\n')
-  } catch (error) {
-    console.error('Error reading database SQL bundle:', error)
-    sqlBundle =
-      '-- Error: Could not read the database initialization SQL bundle.'
-  }
+  // When GIAPHA_API_URL is configured, the backend initializes MySQL tables automatically.
+  const canInstall = Boolean(apiBaseUrl())
 
   return (
     <div className='relative flex min-h-screen flex-col overflow-hidden bg-[#fafaf9] select-none selection:bg-amber-200 selection:text-amber-900'>
@@ -85,56 +49,18 @@ export default async function SetupPage() {
             </h3>
           )}
 
-          <div className='grid grid-cols-1 gap-8 md:grid-cols-2'>
-            <div className='space-y-6'>
-              <div className='h-full rounded-2xl border border-stone-200 bg-stone-50 p-6'>
-                <h3 className='mb-4 flex items-center gap-2 font-semibold text-stone-900'>
-                  <Play className='size-5 text-stone-500' />
-                  {t('setupInstructions')}
-                </h3>
+          <div className='rounded-2xl border border-stone-200 bg-stone-50 p-6'>
+            <h3 className='mb-4 flex items-center gap-2 font-semibold text-stone-900'>
+              <Play className='size-5 text-stone-500' />
+              {t('setupInstructions')}
+            </h3>
 
-                <ol className='list-inside list-decimal space-y-4 text-stone-600'>
-                  <li className='leading-relaxed'>
-                    {t('clickButton')}{' '}
-                    <strong className='text-indigo-600'>
-                      {t('copyAllSql')}
-                    </strong>{' '}
-                    {t('copyBundleDescription')}
-                  </li>
-                  <li className='leading-relaxed'>
-                    {t('open')}{' '}
-                    <a
-                      href='https://supabase.com/dashboard/project/_/sql/new'
-                      target='_blank'
-                      rel='noopener noreferrer'
-                      className='font-medium text-amber-600 hover:underline'>
-                      Supabase SQL Editor
-                    </a>{' '}
-                    {t('openSqlEditor')}
-                  </li>
-                  <li className='leading-relaxed'>{t('pasteSql')}</li>
-                  <li className='leading-relaxed'>{t('runSql')}</li>
-                  <li className='leading-relaxed'>{t('returnAndReload')}</li>
-                </ol>
-
-                <div className='mt-8'>
-                  <CopyButton content={sqlBundle} />
-                </div>
-              </div>
-            </div>
-
-            <div className='col-span-1 flex h-[400px] flex-col overflow-hidden rounded-2xl border border-stone-200 bg-[#1e1e1e]'>
-              <div className='flex items-center justify-between border-b border-stone-800 bg-[#2d2d2d] px-4 py-2'>
-                <span className='font-mono text-sm text-stone-400'>
-                  {t('sqlBundle')}
-                </span>
-              </div>
-              <div className='custom-scrollbar w-full flex-grow overflow-y-auto p-4'>
-                <pre className='font-mono text-sm leading-relaxed whitespace-pre text-stone-300 sm:text-sm'>
-                  <code>{sqlBundle}</code>
-                </pre>
-              </div>
-            </div>
+            <ol className='list-inside list-decimal space-y-4 text-sm text-stone-600'>
+              <li className='leading-relaxed'>{t('openSqlEditor')}</li>
+              <li className='leading-relaxed'>{t('pasteSql')}</li>
+              <li className='leading-relaxed'>{t('runSql')}</li>
+              <li className='leading-relaxed'>{t('returnAndReload')}</li>
+            </ol>
           </div>
         </div>
       </div>

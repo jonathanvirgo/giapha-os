@@ -6,7 +6,6 @@ import {
   findRelationshipIssues,
   type RelationshipLink
 } from '@/utils/relationshipValidation'
-import { isMissingDatabaseFunction } from '@/utils/supabase/missingFunction'
 import { isUuid } from '@/utils/uuid'
 
 /**
@@ -586,5 +585,5 @@ export function buildRestorePayload(input: ImportPayload): RestorePayload {
 export function isMissingRestoreFunction(
   error: { code?: string | null; message?: string | null } | null
 ) {
-  return isMissingDatabaseFunction(error)
+  return Boolean(error && (error.code === 'PGRST202' || error.code === '42883'))
 }

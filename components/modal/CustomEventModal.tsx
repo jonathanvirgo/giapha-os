@@ -12,6 +12,7 @@ import EventNameField from '@/components/modal/EventNameField'
 import EventRecurrenceField from '@/components/modal/EventRecurrenceField'
 import EventTextFields from '@/components/modal/EventTextFields'
 import { useModalA11y } from '@/hooks/useModalA11y'
+import { createBrowserClient } from '@/lib/api/browser'
 import { useI18n } from '@/lib/i18n/useI18n'
 import { resolveLunarEventDate } from '@/utils/customEventLunar'
 import {
@@ -27,7 +28,6 @@ import {
 } from '@/utils/eventHelpers'
 import { isCustomEventFormDirty } from '@/utils/formDirty'
 import { TextTooLongError } from '@/utils/limits'
-import { createClient } from '@/utils/supabase/client'
 
 interface CustomEventModalProps {
   isOpen: boolean
@@ -148,20 +148,18 @@ export default function CustomEventModal({
     setError(null)
 
     try {
-      const supabase = createClient()
+      const api = createBrowserClient()
       const payload = {
         name,
         event_date: date,
         location: location || null,
         content: content || null,
-        // Sent only when needed, so a database without the recurrence
-        // column (migration not run yet) still saves one-off events.
         ...(recurrence !== 'none' || eventToEdit?.recurrence != null
           ? { recurrence }
           : {})
       }
 
-      await saveCustomEvent(supabase, payload, eventToEdit?.id)
+      await saveCustomEvent(api, payload, eventToEdit?.id)
 
       onSuccess()
       onClose()
@@ -188,8 +186,8 @@ export default function CustomEventModal({
     setLoading(true)
     setError(null)
     try {
-      const supabase = createClient()
-      await deleteCustomEvent(supabase, eventToEdit.id)
+      const api = createBrowserClient()
+      await deleteCustomEvent(api, eventToEdit.id)
 
       onSuccess()
       onClose()

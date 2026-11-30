@@ -8,15 +8,11 @@ import MemberPhotoStrip from '@/components/MemberPhotoStrip'
 import PrintButton from '@/components/PrintButton'
 import ViewOnTreeLink from '@/components/ViewOnTreeLink'
 import MemberDetailContent from '@/context/MemberDetailContent'
+import { getApiClient, getPersonById, getProfile } from '@/lib/api/server'
 import { getServerTranslations } from '@/lib/i18n/server'
 import { loadMemberPhotos } from '@/utils/gallery'
 import { memberPrintTitle } from '@/utils/memberPrint'
 import { fetchPrivateDetails } from '@/utils/privateDetails'
-import {
-  getPersonById,
-  getProfile,
-  getSupabase
-} from '@/utils/supabase/queries'
 import { isUuid } from '@/utils/uuid'
 
 interface PageProps {
@@ -49,11 +45,9 @@ export default async function MemberDetailPage({ params }: PageProps) {
     profile?.is_active === true &&
     (profile.role === 'admin' || profile.role === 'editor')
 
-  const supabase = await getSupabase()
+  const api = await getApiClient()
 
   // Fetch Person Public Data
-  // A database error is thrown to the dashboard error page; only a missing
-  // row is a 404.
   const { person, error } = await getPersonById(id)
 
   if (error) throw error
@@ -61,8 +55,8 @@ export default async function MemberDetailPage({ params }: PageProps) {
 
   // Fetch Private Data if Admin
   const [privateData, photos] = await Promise.all([
-    isAdmin ? fetchPrivateDetails(supabase, id) : null,
-    loadMemberPhotos(supabase, id)
+    isAdmin ? fetchPrivateDetails(api, id) : null,
+    loadMemberPhotos(api, id)
   ])
 
   return (

@@ -1,7 +1,7 @@
 import { type NextRequest } from 'next/server'
 
+import { updateSession } from '@/lib/auth/middleware'
 import { localeFromAcceptLanguage } from '@/lib/i18n/locales'
-import { updateSession } from '@/utils/supabase/middleware'
 
 const LOCALE_COOKIE = 'locale'
 

@@ -3,9 +3,9 @@ import { NextRequest } from 'next/server'
 
 import { proxy } from './proxy'
 
-// Without Supabase settings updateSession passes /missing-db-config through,
-// so the proxy runs without a Supabase mock.
-const originalUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+// Without GIAPHA_API_URL set, updateSession passes /missing-db-config through,
+// so the proxy runs without a network mock.
+const originalApiUrl = process.env.GIAPHA_API_URL
 
 const request = (headers: Record<string, string>) =>
   new NextRequest(new URL('/missing-db-config', 'http://localhost:3000'), {
@@ -13,11 +13,15 @@ const request = (headers: Record<string, string>) =>
   })
 
 beforeEach(() => {
-  delete process.env.NEXT_PUBLIC_SUPABASE_URL
+  delete process.env.GIAPHA_API_URL
 })
 
 afterAll(() => {
-  process.env.NEXT_PUBLIC_SUPABASE_URL = originalUrl
+  if (originalApiUrl === undefined) {
+    delete process.env.GIAPHA_API_URL
+  } else {
+    process.env.GIAPHA_API_URL = originalApiUrl
+  }
 })
 
 describe('proxy locale', () => {
