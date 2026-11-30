@@ -22,4 +22,3 @@ export interface ApiEnvelope<T> {
   message?: string
   code?: string
 }
-

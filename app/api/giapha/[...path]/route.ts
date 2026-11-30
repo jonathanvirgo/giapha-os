@@ -84,4 +84,3 @@ export const GET = proxyToGoApi
 export const POST = proxyToGoApi
 export const PUT = proxyToGoApi
 export const DELETE = proxyToGoApi
-

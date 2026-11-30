@@ -116,10 +116,15 @@ export interface UploadResult {
   provider: string
 }
 
+export type FetchLike = (
+  input: RequestInfo | URL,
+  init?: RequestInit
+) => Promise<Response>
+
 export interface GiaphaClientTransport {
   baseUrl: string
   token?: string | null
-  fetchImpl?: typeof fetch
+  fetchImpl?: FetchLike
 }
 
 /**
@@ -130,12 +135,13 @@ export interface GiaphaClientTransport {
 export class GiaphaApiClient {
   private readonly baseUrl: string
   private readonly token: string | null
-  private readonly fetchImpl: typeof fetch
+  private readonly fetchImpl: FetchLike
 
   constructor(transport: GiaphaClientTransport) {
     this.baseUrl = transport.baseUrl.replace(/\/+$/, '')
     this.token = transport.token ?? null
-    this.fetchImpl = transport.fetchImpl ?? fetch
+    this.fetchImpl =
+      transport.fetchImpl ?? ((input, init) => globalThis.fetch(input, init))
   }
 
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -151,7 +157,8 @@ export class GiaphaApiClient {
       headers.set('Content-Type', 'application/json')
     }
 
-    const response = await this.fetchImpl(`${this.baseUrl}${path}`, {
+    const fetchFn = this.fetchImpl
+    const response = await fetchFn(`${this.baseUrl}${path}`, {
       ...init,
       headers,
       cache: 'no-store'

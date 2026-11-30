@@ -293,37 +293,66 @@ async function fetchUsers(supabaseUrl, auth) {
 function fetchPasswordHashesFromPg(dbUrl) {
   const map = new Map()
   if (!dbUrl) return map
+  const sql =
+    "SELECT id::text, COALESCE(encrypted_password, ''), COALESCE(to_char(email_confirmed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'), '') FROM auth.users;"
+
+  let raw = ''
   try {
-    const raw = execFileSync(
-      'psql',
-      [
-        dbUrl,
-        '-At',
-        '-F',
-        '\t',
-        '-c',
-        "SELECT id::text, COALESCE(encrypted_password, ''), COALESCE(to_char(email_confirmed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'), '') FROM auth.users;"
-      ],
-      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
-    )
-    for (const line of raw.split(/\r?\n/)) {
-      if (!line.trim()) continue
-      const [id, hash, verifiedAt] = line.split('\t')
-      if (id && hash) {
-        map.set(id.trim(), {
-          hash: hash.trim(),
-          verifiedAt: verifiedAt?.trim() || null
-        })
-      }
-    }
-    console.log(
-      `  [pg] Exported ${map.size} bcrypt password hashes from Supabase auth.users.`
-    )
+    raw = execFileSync('psql', [dbUrl, '-At', '-F', '\t', '-c', sql], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe']
+    })
   } catch (err) {
-    console.warn(
-      `  [warn] Could not read auth.users via psql (${err.message}). Falling back to default password hash.`
-    )
+    if (err && err.code === 'ENOENT') {
+      console.log(
+        '  [pg] Local `psql` not found; trying Docker postgres:16-alpine...'
+      )
+      try {
+        raw = execFileSync(
+          'docker',
+          [
+            'run',
+            '--rm',
+            '--network',
+            'host',
+            '-e',
+            `SUPABASE_DB_URL=${dbUrl}`,
+            'postgres:16-alpine',
+            'sh',
+            '-c',
+            'psql "$SUPABASE_DB_URL" -At -F "\t" -c "$1"',
+            '_',
+            sql
+          ],
+          { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
+        )
+      } catch (dockerErr) {
+        console.warn(
+          `  [warn] Could not read auth.users via Docker psql (${dockerErr.message}). Falling back to default password hash.`
+        )
+        return map
+      }
+    } else {
+      console.warn(
+        `  [warn] Could not read auth.users via psql (${err.message}). Falling back to default password hash.`
+      )
+      return map
+    }
   }
+
+  for (const line of raw.split(/\r?\n/)) {
+    if (!line.trim()) continue
+    const [id, hash, verifiedAt] = line.split('\t')
+    if (id && hash) {
+      map.set(id.trim(), {
+        hash: hash.trim(),
+        verifiedAt: verifiedAt?.trim() || null
+      })
+    }
+  }
+  console.log(
+    `  [pg] Exported ${map.size} bcrypt password hashes from Supabase auth.users.`
+  )
   return map
 }
 

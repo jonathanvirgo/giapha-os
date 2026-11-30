@@ -29,4 +29,3 @@ export function authCookieOptions() {
     maxAge: AUTH_COOKIE_MAX_AGE
   }
 }
-

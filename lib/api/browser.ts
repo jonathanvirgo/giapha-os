@@ -13,4 +13,3 @@ export function createBrowserClient(): GiaphaApiClient {
   }
   return browserClient
 }
-

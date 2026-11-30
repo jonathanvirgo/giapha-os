@@ -47,4 +47,3 @@ export async function POST(request: Request) {
   response.cookies.set(AUTH_COOKIE_NAME, data.token, authCookieOptions())
   return response
 }
-

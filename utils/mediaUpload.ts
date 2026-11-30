@@ -24,4 +24,3 @@ export async function uploadGalleryImage(
     return { path: null, error: error as Error }
   }
 }
-

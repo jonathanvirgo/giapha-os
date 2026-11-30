@@ -76,4 +76,3 @@ export function fakeApiClient(
   const client = new GiaphaApiClient({ baseUrl: BASE, fetchImpl })
   return { client, calls }
 }
-

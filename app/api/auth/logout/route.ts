@@ -23,4 +23,3 @@ export async function POST(request: Request) {
   response.cookies.delete(AUTH_COOKIE_NAME)
   return response
 }
-
