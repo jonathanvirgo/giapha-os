@@ -9,6 +9,27 @@ interface RouteContext {
   params: Promise<{ path: string[] }>
 }
 
+const BLOCKED_PROXY_PREFIXES = [
+  'auth/login',
+  'auth/register',
+  'auth/forgot-password',
+  'auth/reset-password',
+  'approval'
+]
+
+function isSameOriginMutation(request: Request): boolean {
+  const expectedOrigin = new URL(request.url).origin
+  const origin = request.headers.get('origin')
+  if (origin) return origin === expectedOrigin
+  const referer = request.headers.get('referer')
+  if (referer) return referer.startsWith(`${expectedOrigin}/`)
+  const fetchSite = request.headers.get('sec-fetch-site')
+  if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') {
+    return false
+  }
+  return true
+}
+
 async function proxyToGoApi(request: Request, { params }: RouteContext) {
   const base = apiBaseUrl()
   if (!base) {
@@ -22,7 +43,10 @@ async function proxyToGoApi(request: Request, { params }: RouteContext) {
   if (
     !segments ||
     segments.length === 0 ||
-    segments.some((s) => !s || s === '..' || s.includes('\\'))
+    segments.some(
+      (s) =>
+        !s || s === '.' || s === '..' || s.includes('\\') || s.includes('/')
+    )
   ) {
     return NextResponse.json(
       { success: false, error: 'Invalid API path' },
@@ -30,8 +54,28 @@ async function proxyToGoApi(request: Request, { params }: RouteContext) {
     )
   }
 
-  // Never allow browser to call internal auth/login through generic proxy
+  // Block public auth & approval routes from the generic proxy so browser JS
+  // can never obtain raw JWTs outside the HttpOnly /api/auth/* cookie handlers.
   const subPath = segments.join('/')
+  if (
+    BLOCKED_PROXY_PREFIXES.some(
+      (prefix) => subPath === prefix || subPath.startsWith(`${prefix}/`)
+    )
+  ) {
+    return NextResponse.json(
+      { success: false, error: 'Forbidden proxy path' },
+      { status: 403 }
+    )
+  }
+
+  const method = request.method.toUpperCase()
+  if (method !== 'GET' && method !== 'HEAD' && !isSameOriginMutation(request)) {
+    return NextResponse.json(
+      { success: false, error: 'Cross-origin request rejected' },
+      { status: 403 }
+    )
+  }
+
   const incomingUrl = new URL(request.url)
   const targetUrl = `${base}/api/v1/giapha/${subPath}${incomingUrl.search}`
 
@@ -45,11 +89,16 @@ async function proxyToGoApi(request: Request, { params }: RouteContext) {
   const xff = request.headers.get('x-forwarded-for')
   if (xff) headers.set('X-Forwarded-For', xff)
 
-  const method = request.method.toUpperCase()
+  const timeoutMs =
+    subPath.startsWith('upload/') || subPath.startsWith('data/')
+      ? 120_000
+      : 30_000
+
   const init: RequestInit = {
     method,
     headers,
-    cache: 'no-store'
+    cache: 'no-store',
+    signal: AbortSignal.timeout(timeoutMs)
   }
 
   if (method !== 'GET' && method !== 'HEAD') {

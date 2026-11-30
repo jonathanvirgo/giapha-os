@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 
 import PrintButton from '@/components/PrintButton'
-import { getApiClient } from '@/lib/api/server'
+import { getApiClient, getProfile } from '@/lib/api/server'
 import { getServerTranslations } from '@/lib/i18n/server'
 import { Relationship } from '@/types'
 import { vnToday } from '@/utils/dateHelpers'
@@ -35,8 +35,12 @@ const SPOUSE_LABELS = {
 const sectionClass = 'break-before-page space-y-4'
 
 export default async function LineageBookPage() {
-  const { t } = await getServerTranslations()
-  const api = await getApiClient()
+  const [{ t }, profile, api] = await Promise.all([
+    getServerTranslations(),
+    getProfile(),
+    getApiClient()
+  ])
+  if (!profile?.is_active) return null
 
   const [personsData, relsData] = await Promise.all([
     api.listPersons({ order: 'birth_year' }),

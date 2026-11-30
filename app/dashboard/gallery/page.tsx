@@ -1,5 +1,5 @@
 import GalleryClient from '@/components/GalleryClient'
-import { getApiClient, getIsAdmin } from '@/lib/api/server'
+import { getApiClient, getIsAdmin, getProfile } from '@/lib/api/server'
 import { getServerTranslations } from '@/lib/i18n/server'
 import {
   GallerySigningError,
@@ -29,11 +29,13 @@ export default async function GalleryPage({
     photo?: string | string[]
   }>
 }) {
-  const [api, isAdmin, params] = await Promise.all([
+  const [api, profile, isAdmin, params] = await Promise.all([
     getApiClient(),
+    getProfile(),
     getIsAdmin(),
     searchParams
   ])
+  if (!profile?.is_active) return null
 
   const memberId = parseGalleryMember(params.member)
   const photoId = parseGalleryPhoto(params.photo)

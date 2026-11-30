@@ -10,3 +10,8 @@ services:
     restart: always
     env_file:
       - .env.local
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'

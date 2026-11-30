@@ -24,7 +24,11 @@ export async function GET(request: Request) {
     !requestedPath ||
     requestedPath.length > 1024 ||
     requestedPath.includes('..') ||
-    requestedPath.includes('\\')
+    requestedPath.includes('\\') ||
+    requestedPath.includes('?') ||
+    requestedPath.includes('#') ||
+    /[\u0000-\u001f\u007f]/.test(requestedPath) ||
+    /%2e|%2f|%5c/i.test(requestedPath)
   ) {
     return new NextResponse('Invalid media path', { status: 400 })
   }
@@ -36,19 +40,39 @@ export async function GET(request: Request) {
   const base = apiBaseUrl()
   if (!base) return new NextResponse('Backend not configured', { status: 503 })
 
-  let targetUrl: string
+  let baseOrigin: string
+  let target: URL
+  try {
+    const baseUrl = new URL(base)
+    baseOrigin = baseUrl.origin
+    if (
+      ALLOWED_RELATIVE_PREFIXES.some((prefix) =>
+        requestedPath.startsWith(prefix)
+      )
+    ) {
+      target = new URL(requestedPath, baseOrigin)
+    } else {
+      const clean = requestedPath.replace(/^\/+/, '')
+      target = new URL(`/uploads/${encodeURIComponent(clean)}`, baseOrigin)
+    }
+  } catch {
+    return new NextResponse('Invalid media path', { status: 400 })
+  }
+
   if (
-    ALLOWED_RELATIVE_PREFIXES.some((prefix) => requestedPath.startsWith(prefix))
+    target.origin !== baseOrigin ||
+    !ALLOWED_RELATIVE_PREFIXES.some((prefix) =>
+      target.pathname.startsWith(prefix)
+    )
   ) {
-    targetUrl = `${base}${requestedPath}`
-  } else {
-    // Legacy relative filename fallback under Go /uploads/
-    const clean = requestedPath.replace(/^\/+/, '')
-    targetUrl = `${base}/uploads/${encodeURIComponent(clean)}`
+    return new NextResponse('Invalid media path', { status: 400 })
   }
 
   try {
-    const upstream = await fetch(targetUrl, { cache: 'no-store' })
+    const upstream = await fetch(target.toString(), {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(15_000)
+    })
     if (!upstream.ok) {
       return new NextResponse('Not found', {
         status: upstream.status === 404 ? 404 : 502

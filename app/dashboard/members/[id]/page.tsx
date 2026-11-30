@@ -39,6 +39,7 @@ export default async function MemberDetailPage({ params }: PageProps) {
   ])
   // A shortened or mistyped link is a 404, not a database error.
   if (!isUuid(id)) notFound()
+  if (!profile?.is_active) return null
 
   const isAdmin = profile?.role === 'admin' && profile.is_active
   const canEdit =

@@ -18,6 +18,7 @@ export default async function KinshipPage() {
     getApiClient(),
     getProfile()
   ])
+  if (!profile?.is_active) return null
 
   const [persons, relationships] = await Promise.all([
     api.listPersons({ order: 'birth_year' }),

@@ -3,7 +3,7 @@ import { Suspense } from 'react'
 import EventsList from '@/components/EventsList'
 import MemberDetailModal from '@/components/modal/MemberDetailModal'
 import { MemberListProvider } from '@/context/MemberListContext'
-import { getApiClient, getIsAdmin, getUser } from '@/lib/api/server'
+import { getApiClient, getIsAdmin, getProfile, getUser } from '@/lib/api/server'
 import { getServerTranslations } from '@/lib/i18n/server'
 
 export async function generateMetadata() {
@@ -12,12 +12,14 @@ export async function generateMetadata() {
 }
 
 export default async function EventsPage() {
-  const [{ t }, api, user, isAdmin] = await Promise.all([
+  const [{ t }, api, user, profile, isAdmin] = await Promise.all([
     getServerTranslations(),
     getApiClient(),
     getUser(),
+    getProfile(),
     getIsAdmin()
   ])
+  if (!profile?.is_active) return null
 
   const [persons, customEvents] = await Promise.all([
     api.listPersons({ eventsOnly: true, order: 'id' }),

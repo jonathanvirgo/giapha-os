@@ -18,7 +18,7 @@ import {
 import type { Metadata } from 'next'
 import Link from 'next/link'
 
-import { getApiClient, getIsAdmin } from '@/lib/api/server'
+import { getApiClient, getIsAdmin, getProfile } from '@/lib/api/server'
 import { getServerTranslations } from '@/lib/i18n/server'
 import { getTodayLunar, vnToday } from '@/utils/dateHelpers'
 import { eventTitle } from '@/utils/eventCardLabels'
@@ -55,11 +55,13 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function DashboardLaunchpad() {
-  const [{ t }, isAdmin, api] = await Promise.all([
+  const [{ t }, profile, isAdmin, api] = await Promise.all([
     getServerTranslations(),
+    getProfile(),
     getIsAdmin(),
     getApiClient()
   ])
+  if (!profile?.is_active) return null
 
   /* ── Fetch events data ────────────────────────────────────────── */
   const [persons, customEvents] = await Promise.all([

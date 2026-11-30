@@ -21,10 +21,17 @@ export function isApiConfigured(): boolean {
 }
 
 export function authCookieOptions() {
+  const secureEnv = process.env.AUTH_COOKIE_SECURE?.trim().toLowerCase()
+  const secure =
+    secureEnv === 'false'
+      ? false
+      : secureEnv === 'true'
+        ? true
+        : process.env.NODE_ENV === 'production'
   return {
     httpOnly: true,
     sameSite: 'lax' as const,
-    secure: process.env.NODE_ENV === 'production',
+    secure,
     path: '/',
     maxAge: AUTH_COOKIE_MAX_AGE
   }

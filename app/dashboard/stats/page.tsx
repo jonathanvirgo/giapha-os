@@ -1,5 +1,5 @@
 import FamilyStats from '@/components/FamilyStats'
-import { getApiClient } from '@/lib/api/server'
+import { getApiClient, getProfile } from '@/lib/api/server'
 import { getServerTranslations } from '@/lib/i18n/server'
 import {
   computeFamilyStats,
@@ -14,10 +14,12 @@ export async function generateMetadata() {
 }
 
 export default async function StatsPage() {
-  const [{ t }, api] = await Promise.all([
+  const [{ t }, api, profile] = await Promise.all([
     getServerTranslations(),
-    getApiClient()
+    getApiClient(),
+    getProfile()
   ])
+  if (!profile?.is_active) return null
 
   const [persons, relationships] = await Promise.all([
     api.listPersons({ order: 'id' }),
