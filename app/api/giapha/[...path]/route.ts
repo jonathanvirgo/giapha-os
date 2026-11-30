@@ -2,6 +2,7 @@ import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
 
 import { apiBaseUrl, AUTH_COOKIE_NAME } from '@/lib/api/config'
+import { forwardedClientIp, isSameOriginMutation } from '@/lib/api/proxyHelpers'
 
 export const runtime = 'nodejs'
 
@@ -16,19 +17,6 @@ const BLOCKED_PROXY_PREFIXES = [
   'auth/reset-password',
   'approval'
 ]
-
-function isSameOriginMutation(request: Request): boolean {
-  const expectedOrigin = new URL(request.url).origin
-  const origin = request.headers.get('origin')
-  if (origin) return origin === expectedOrigin
-  const referer = request.headers.get('referer')
-  if (referer) return referer.startsWith(`${expectedOrigin}/`)
-  const fetchSite = request.headers.get('sec-fetch-site')
-  if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') {
-    return false
-  }
-  return true
-}
 
 async function proxyToGoApi(request: Request, { params }: RouteContext) {
   const base = apiBaseUrl()
@@ -86,8 +74,8 @@ async function proxyToGoApi(request: Request, { params }: RouteContext) {
   const contentType = request.headers.get('content-type')
   if (contentType) headers.set('Content-Type', contentType)
   if (token) headers.set('Authorization', `Bearer ${token}`)
-  const xff = request.headers.get('x-forwarded-for')
-  if (xff) headers.set('X-Forwarded-For', xff)
+  const clientIp = forwardedClientIp(request)
+  if (clientIp) headers.set('X-Forwarded-For', clientIp)
 
   const timeoutMs =
     subPath.startsWith('upload/') || subPath.startsWith('data/')

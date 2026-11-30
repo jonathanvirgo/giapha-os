@@ -157,11 +157,17 @@ export class GiaphaApiClient {
       headers.set('Content-Type', 'application/json')
     }
 
+    const timeoutMs =
+      path.startsWith('/upload/') || path.startsWith('/data/')
+        ? 120_000
+        : 25_000
+
     const fetchFn = this.fetchImpl
     const response = await fetchFn(`${this.baseUrl}${path}`, {
       ...init,
       headers,
-      cache: 'no-store'
+      cache: 'no-store',
+      signal: init.signal ?? AbortSignal.timeout(timeoutMs)
     })
 
     const text = await response.text()
@@ -270,6 +276,20 @@ export class GiaphaApiClient {
     eventsOnly?: boolean
     lunarOnly?: boolean
   }): Promise<Person[]> {
+    // Chunk large UUID lists to stay safely below Nginx (8 KiB) & Go (32 KiB) header limits.
+    const IDS_CHUNK_SIZE = 150
+    if (params?.ids && params.ids.length > IDS_CHUNK_SIZE) {
+      const uniqueIds = [...new Set(params.ids)]
+      const chunks: string[][] = []
+      for (let i = 0; i < uniqueIds.length; i += IDS_CHUNK_SIZE) {
+        chunks.push(uniqueIds.slice(i, i + IDS_CHUNK_SIZE))
+      }
+      const pages = await Promise.all(
+        chunks.map((ids) => this.listPersons({ ...params, ids }))
+      )
+      return pages.flat()
+    }
+
     const qs = new URLSearchParams()
     if (params?.ids && params.ids.length > 0) {
       qs.set('ids', params.ids.join(','))
@@ -391,6 +411,25 @@ export class GiaphaApiClient {
     personIds?: string[]
     types?: RelationshipType[]
   }): Promise<Relationship[]> {
+    const IDS_CHUNK_SIZE = 150
+    if (params?.personIds && params.personIds.length > IDS_CHUNK_SIZE) {
+      const uniqueIds = [...new Set(params.personIds)]
+      const chunks: string[][] = []
+      for (let i = 0; i < uniqueIds.length; i += IDS_CHUNK_SIZE) {
+        chunks.push(uniqueIds.slice(i, i + IDS_CHUNK_SIZE))
+      }
+      const pages = await Promise.all(
+        chunks.map((personIds) =>
+          this.listRelationships({ ...params, personIds })
+        )
+      )
+      const deduped = new Map<string, Relationship>()
+      for (const rel of pages.flat()) {
+        deduped.set(rel.id, rel)
+      }
+      return [...deduped.values()]
+    }
+
     const qs = new URLSearchParams()
     if (params?.personId) qs.set('person_id', params.personId)
     if (params?.personIds && params.personIds.length > 0) {

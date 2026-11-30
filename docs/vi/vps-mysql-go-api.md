@@ -45,6 +45,8 @@ GIAPHA_APP_URL="https://giapha.yourdomain.com"
 GIAPHA_SITE_NAME="Gia Phả OS"
 # Tuỳ chọn: danh sách email admin nhận thông báo duyệt tài khoản (ngăn cách bởi dấu phẩy)
 ADMIN_NOTIFICATION_EMAIL=""
+# Tuỳ chọn: IP/CIDR của VPS chạy Next.js (nếu không thuộc loopback/private 10.x) để rate-limit đọc đúng IP người dùng thật
+GIAPHA_TRUSTED_PROXIES=""
 ```
 
 Sau đó build và deploy Go API như bình thường (`./deploy.sh` trong `unified-project/services/go`).
@@ -100,28 +102,62 @@ mysql -h <MYSQL_HOST> -u <MYSQL_USER> -p giapha < scripts/migrated-giapha-mysql.
 
 ## Bước 4: Triển khai `giapha-os` (Next.js)
 
-Cấu hình biến môi trường (`.env` hoặc `docker-compose.yml`):
+Cấu hình biến môi trường (`.env.local` hoặc `docker-compose.yml`, tham khảo chi tiết ở `.env.example`):
 
 ```env
+# Mẹo: nếu Next.js và Go API ở cùng mạng private VPC (ví dụ http://10.0.0.121:3080),
+# nên trỏ thẳng IP nội bộ để giảm độ trễ xuống ~1-2ms.
 GIAPHA_API_URL=https://api.dinhduongtot.net
 APP_URL=https://giapha.yourdomain.com
 SITE_NAME=Gia Phả OS
+SHORT_NAME=Gia Phả
+# Chỉ đặt false nếu test tạm qua HTTP chưa có SSL (mặc định true ở production):
+# AUTH_COOKIE_SECURE=true
 ```
 
 Build và chạy với Docker hoặc trực tiếp bằng Bun/Node:
 
 ```bash
 # Chạy Docker Compose
-docker compose up -d --build
+docker compose --env-file .env.local up -d --build
 
 # Hoặc build standalone trực tiếp
 BUILD_STANDALONE=1 npm run build
 node .next/standalone/server.js
 ```
 
+### Mẫu cấu hình Reverse Proxy (Nginx) trên VPS
+
+> **Quan trọng**: Nginx mặc định chỉ cho `client_max_body_size 1m` — bắt buộc nâng lên `30m` để upload ảnh gallery (tối đa 10 MB) và khôi phục bản sao lưu JSON (tối đa 25 MB) không bị lỗi `413`.
+
+```nginx
+server {
+    listen 443 ssl http2;
+    server_name giapha.yourdomain.com;
+
+    # Cho phép upload ảnh & restore backup tới 25MB
+    client_max_body_size 30m;
+
+    # Nén JSON/HTML cho gia phả lớn
+    gzip on;
+    gzip_types text/plain text/css application/json application/javascript text/xml application/xml image/svg+xml;
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 120s;
+        proxy_send_timeout 120s;
+    }
+}
+```
+
 Kiểm tra healthcheck Next.js:
 
 ```bash
 curl -s https://giapha.yourdomain.com/api/health
-# Kỳ vọng: {"status":"ok","database":"ok"}
+# Kỳ vọng: {"status":"ok","database":"ok","version":"2.8.0"}
 ```
