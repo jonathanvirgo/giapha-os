@@ -1,26 +1,26 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/homielab/giapha-os/main/public/icon.png" alt="Gia Phả OS Icon" width="100" height="100" style="border-radius: 22%; border: 0.5px solid rgba(0,0,0,0.1);" />
+  <img src="public/icon.png" alt="Gia Phả OS Icon" width="100" height="100" style="border-radius: 22%; border: 0.5px solid rgba(0,0,0,0.1);" />
 </p>
 
 # Gia Phả OS (Gia Phả Open Source)
 
-[Tiếng Việt](README.md) | [English](README.en.md)
-
 Đây là mã nguồn mở cho ứng dụng quản lý gia phả dòng họ, cung cấp giao diện trực quan để xem sơ đồ phả hệ, quản lý thành viên và tìm kiếm danh xưng.
 
-Dự án ra đời từ nhu cầu thực tế: cần một hệ thống Cloud để con cháu ở nhiều nơi có thể cùng cập nhật thông tin (kết hôn, sinh con...), thay vì phụ thuộc vào một máy cục bộ. Việc tự triển khai mã nguồn mở giúp gia đình bạn nắm trọn quyền kiểm soát dữ liệu nhạy cảm, thay vì phó mặc cho các dịch vụ bên thứ ba. Ban đầu mình chỉ làm cho gia đình sử dụng, nhưng vì được nhiều người quan tâm nên mình quyết định chia sẻ công khai.
+Phiên bản trên nhánh `mysql-go-api` sử dụng **Next.js 16 (Frontend/BFF)** kết nối **Unified Go API + MySQL**, phù hợp để tự triển khai (self-host) hoàn toàn trên VPS bằng Docker hoặc PM2 + Cloudflare Tunnel, giúp gia đình nắm trọn quyền kiểm soát dữ liệu.
 
 Phù hợp với người Việt Nam.
 
 ## Tài liệu
 
-| Tài liệu                                       | Nội dung                                                                  |
-| ---------------------------------------------- | ------------------------------------------------------------------------- |
-| [Cài đặt](docs/vi/cai-dat.md)                  | Tạo database Supabase, deploy Vercel, chạy local, Docker, lỗi khi đăng ký |
-| [Tài khoản và đăng nhập](docs/vi/tai-khoan.md) | Tài khoản đầu tiên, duyệt tài khoản mới, email thông báo, Google/Facebook |
-| [Nâng cấp](docs/vi/nang-cap.md)                | Nâng cấp trong Dashboard, migration database, cập nhật source code        |
-| [Tính năng chi tiết](docs/vi/tinh-nang.md)     | Âm lịch và ngày giỗ, file .ics, kiểm tra dữ liệu, sao lưu, ảnh            |
-| [GEDCOM](docs/vi/gedcom.md)                    | Xuất/nhập GEDCOM với Gramps, MyHeritage và các chương trình khác          |
+| Tài liệu                                                       | Nội dung                                                                       |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| [Cài đặt](docs/vi/cai-dat.md)                                  | Chạy máy cá nhân, Docker Compose, biến môi trường, kiểm tra `/api/health`      |
+| [Triển khai & Bảo trì VPS](docs/vi/vps-mysql-go-api.md)        | Kiến trúc MySQL + Go API, migrate từ Supabase, Nginx, sao lưu, troubleshooting |
+| [Cloudflare WAF & PM2 Tunnel](docs/vi/cloudflare-waf-guide.md) | Bộ rule Cloudflare WAF (Free), PM2 + Cloudflare Tunnel & CI/CD GitHub Actions  |
+| [Tài khoản và đăng nhập](docs/vi/tai-khoan.md)                 | Tài khoản đầu tiên, phân quyền, duyệt tài khoản mới, cấu hình gửi email        |
+| [Nâng cấp](docs/vi/nang-cap.md)                                | Tự động đồng bộ schema MySQL (`EnsureTables`), cập nhật source code            |
+| [Tính năng chi tiết](docs/vi/tinh-nang.md)                     | Âm lịch và ngày giỗ, file .ics, kiểm tra dữ liệu, sao lưu, thư viện ảnh        |
+| [GEDCOM](docs/vi/gedcom.md)                                    | Xuất/nhập GEDCOM với Gramps, MyHeritage và các chương trình khác               |
 
 ## Các tính năng chính
 
@@ -32,17 +32,11 @@ Phù hợp với người Việt Nam.
 - **Thống kê và sự kiện**: sinh nhật, ngày giỗ theo âm lịch Việt Nam, sự kiện tuỳ chỉnh, thống kê dòng họ; thêm tất cả vào Google/Apple Calendar bằng file .ics.
 - **In hồ sơ và Phả ký**: in hồ sơ một thành viên, hoặc in cả gia phả thành sách theo từng đời.
 - **Phòng trưng bày ảnh**: lưu ảnh gia đình, gắn thẻ thành viên có trong ảnh.
-- **Sao lưu và phục hồi**: xuất/nhập JSON, CSV, GEDCOM; thay toàn bộ cây hoặc thêm một nhánh vào cây hiện có.
-- **Bảo mật**: phân quyền Admin, Editor, Member; dữ liệu được bảo vệ bằng Supabase.
-- **Đa thiết bị, hai ngôn ngữ**: dùng tốt trên máy tính và điện thoại, chuyển giữa tiếng Việt và tiếng Anh, thêm được vào màn hình chính.
+- **Sao lưu và phục hồi**: xuất/nhập JSON, CSV, GEDCOM; thay toàn bộ cây hoặc thêm một nhánh vào cây hiện có (tối đa 25 MB).
+- **Bảo mật**: phân quyền Admin, Editor, Member; JWT phiên đăng nhập lưu trong cookie `HttpOnly` cùng origin, bảo vệ dữ liệu qua Unified Go API + MySQL.
+- **Đa thiết bị, hai ngôn ngữ**: dùng tốt trên máy tính và điện thoại, chuyển giữa tiếng Việt và tiếng Anh, thêm được vào màn hình chính (PWA).
 
 Mô tả đầy đủ từng tính năng: [docs/vi/tinh-nang.md](docs/vi/tinh-nang.md).
-
-## Demo
-
-- Demo: [giapha-os.homielab.com](https://giapha-os.homielab.com)
-- Tài khoản: `giaphaos@homielab.com`
-- Mật khẩu: `giaphaos`
 
 ## Hình ảnh giao diện
 
@@ -52,29 +46,32 @@ Mô tả đầy đủ từng tính năng: [docs/vi/tinh-nang.md](docs/vi/tinh-na
 
 Xem thêm ảnh khác: [docs/screenshots/](docs/screenshots/)
 
-## Cài đặt
+## Cài đặt nhanh
 
-Cách dễ nhất, khoảng 5 phút, không cần chép key hay chạy lệnh:
+1. Khởi chạy **Unified Go API** đã kết nối database MySQL `giapha` (xem [docs/vi/vps-mysql-go-api.md](docs/vi/vps-mysql-go-api.md)).
+2. Sao chép `.env.example` thành `.env.local` và điền `GIAPHA_API_URL`, `APP_URL`, `SITE_NAME`:
+   ```bash
+   cp .env.example .env.local
+   ```
+3. Chạy trên máy cá nhân hoặc bằng Docker Compose:
+   ```bash
+   # Máy cá nhân
+   bun install && bun run dev
 
-1. Bấm [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fhomielab%2Fgiapha-os&project-name=giapha-os&repository-name=giapha-os&env=SITE_NAME&envDescription=T%C3%AAn+gia+ph%E1%BA%A3+hi%E1%BB%87n+tr%C3%AAn+trang+web%2C+v%C3%AD+d%E1%BB%A5%3A+Gia+ph%E1%BA%A3+h%E1%BB%8D+Nguy%E1%BB%85n&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22supabase%22%2C%22productSlug%22%3A%22supabase%22%7D%5D), đăng nhập Vercel (nên dùng tài khoản GitHub) và nhập tên gia phả.
-2. Ở bước **Supabase**, bấm tạo database mới. Vercel tự tạo database miễn phí và tự điền mọi cấu hình.
-3. Chờ deploy xong, mở trang web: trang **Khởi tạo cơ sở dữ liệu** hiện ra, bấm **Cài database**.
-4. Đăng ký tài khoản: người đăng ký đầu tiên tự động là **admin**.
+   # Hoặc Docker Compose
+   docker compose --env-file .env.local up -d --build
+   ```
+4. Mở ứng dụng và đăng ký tài khoản đầu tiên — tài khoản này tự động có quyền **admin**.
 
-Muốn người khác tự đăng ký được, làm thêm bước "Cho người khác đăng ký" trong hướng dẫn. Dùng project Supabase có sẵn, chạy trên máy cá nhân hoặc Docker: xem [docs/vi/cai-dat.md](docs/vi/cai-dat.md).
+Xem hướng dẫn chi tiết (máy cá nhân, Docker, VPS + PM2 + Cloudflare Tunnel): [docs/vi/cai-dat.md](docs/vi/cai-dat.md).
 
-### Đăng nhập bằng Google và Facebook
+### Cập nhật source code
 
-Bật Google hoặc Facebook trong Supabase (**Authentication → Sign In / Providers**), rồi thêm domain của bạn vào **Authentication → URL Configuration**. Chưa cấu hình thì đặt `NEXT_PUBLIC_DISABLE_SSO=true` và deploy lại. Hướng dẫn đầy đủ: [docs/vi/tai-khoan.md](docs/vi/tai-khoan.md#đăng-nhập-bằng-google-và-facebook).
+- **GitHub Actions (VPS + PM2)**: push lên nhánh `mysql-go-api` để tự động build standalone và triển khai atomic release (có auto-rollback).
+- **Docker Compose**: `git pull --ff-only origin mysql-go-api && docker compose --env-file .env.local up -d --build`.
+- **Máy cá nhân / tự host**: `git pull --ff-only origin mysql-go-api`, `bun install`, `bun run build`, rồi khởi động lại ứng dụng.
 
-### Hướng dẫn cập nhật source code
-
-Khi trang `/dashboard/upgrade` báo source code đang cũ, hãy cập nhật **toàn bộ source code** lên bản mới nhất (không chỉ sửa số `version` trong `package.json`):
-
-- **Vercel**: đồng bộ branch đang deploy với `main` của `homielab/giapha-os` và chờ Vercel deploy xong.
-- **Máy cá nhân hoặc tự host**: `git pull --ff-only origin main`, `bun install`, `bun run build`, rồi khởi động lại ứng dụng. Với Docker, chạy lại `docker compose --env-file .env.local up -d --build`.
-
-Sau đó vào `/dashboard/upgrade` để chạy các migration database còn thiếu. Nên sao lưu dữ liệu trước. Chi tiết từng migration: [docs/vi/nang-cap.md](docs/vi/nang-cap.md).
+Chi tiết: [docs/vi/nang-cap.md](docs/vi/nang-cap.md).
 
 ## Phân quyền người dùng
 
@@ -92,10 +89,9 @@ Dự án hoan nghênh mọi báo lỗi (issues) và pull request. Xem hướng d
 
 > **Dự án này chỉ cung cấp mã nguồn. Tác giả không thu thập hay lưu trữ bất kỳ dữ liệu cá nhân nào.**
 
-- **Tự lưu trữ hoàn toàn:** toàn bộ dữ liệu gia phả (tên, ngày sinh, quan hệ, thông tin liên hệ...) nằm **trong tài khoản Supabase của chính bạn**. Tác giả dự án không có quyền truy cập vào database đó.
+- **Tự lưu trữ hoàn toàn:** toàn bộ dữ liệu gia phả (tên, ngày sinh, quan hệ, thông tin liên hệ...) nằm **trong máy chủ MySQL và hệ thống lưu trữ của chính bạn**. Tác giả dự án không có quyền truy cập vào dữ liệu đó.
 - **Không thu thập dữ liệu:** mã nguồn không có analytics, tracking hay telemetry.
 - **Bạn kiểm soát dữ liệu của bạn:** bạn có thể xoá, xuất hoặc di chuyển dữ liệu bất cứ lúc nào.
-- **Demo công khai:** trang demo `giapha-os.homielab.com` dùng dữ liệu mẫu hư cấu. Không nhập thông tin cá nhân thật vào trang demo.
 
 ## Giấy phép
 

@@ -1,59 +1,52 @@
-# Contributing to Gia Phả OS / Đóng góp cho Gia Phả OS
+# Đóng góp cho Gia Phả OS
 
-Thank you for helping. Bug reports, ideas and pull requests are all welcome.
 Cảm ơn bạn đã đóng góp: báo lỗi, đề xuất và pull request đều được hoan nghênh.
 
-For a security problem, do **not** open a public issue: see [SECURITY.md](SECURITY.md).
+Nếu phát hiện lỗi bảo mật, **không** mở issue công khai — vui lòng báo riêng theo [SECURITY.md](SECURITY.md).
 
-## Before you start
+## Trước khi bắt đầu
 
-- Search the [issues](https://github.com/homielab/giapha-os/issues) first. For a larger change, open an issue to discuss it before writing code.
-- Use the issue forms for bugs and feature requests. Never paste real family data, keys or `.env` contents into an issue; use made-up names.
+- Kiểm tra các issues hiện có trước khi tạo mới. Với thay đổi lớn, nên mở issue trao đổi trước khi viết code.
+- Tuyệt đối không dán dữ liệu gia phả thật, khóa bí mật (key/token) hay nội dung `.env` vào issue hoặc PR; hãy dùng dữ liệu giả.
 
-## Set up
+## Cài đặt môi trường phát triển
 
-You need [Bun](https://bun.sh/) and a Supabase project (see [docs/en/install.md](docs/en/install.md), "Run locally").
+Cần [Bun](https://bun.sh/) (hoặc `pnpm`) và một instance Unified Go API đang chạy (xem [docs/vi/cai-dat.md](docs/vi/cai-dat.md)):
 
 ```bash
 bun install
-cp .env.example .env.local   # fill in your own Supabase values
+cp .env.example .env.local   # điền GIAPHA_API_URL và APP_URL
 bun run dev
 ```
 
-## Checks
+## Kiểm tra trước khi gửi PR
 
-CI (`.github/workflows/test.yml`) runs these on every push to `main` and every pull request (changes to Markdown files only are skipped). Run them before you open one:
+CI ([.github/workflows/test.yml](.github/workflows/test.yml), chạy theo release tag `v*` và `workflow_dispatch`) thực thi các lệnh sau. Hãy chạy toàn bộ ở máy cục bộ trước khi mở PR:
 
 ```bash
-bun run lint          # eslint, no warnings allowed
-bun run format:check  # prettier; `bun run format` fixes it
+bun run lint          # eslint (--max-warnings 0)
+bun run format:check  # prettier (`bun run format` để tự định dạng)
 bun run typecheck     # tsc --noEmit
 bun run test          # bun test
 ```
 
-- CI also builds the Docker image without pushing it, which runs `bun run build` with placeholder Supabase values; run `bun run build` yourself if you touch `next.config.ts` or the `Dockerfile`.
-- Put a test next to the file it covers (`utils/csv.ts` → `utils/csv.test.ts`).
-- Code that calls Supabase is tested with the fake client `utils/testing/fakeSupabase.ts` (it returns `{ data, error }` per call). Server actions (`app/actions/`) are tested by mocking `@/utils/supabase/queries`, `@/lib/i18n/server` and `next/cache` with `mock.module` (see `utils/adminActions.test.ts`, `utils/memberActions.test.ts`). `mock.module` applies across test files, so a mock of `queries` must provide every export.
-- Pages that only show numbers (such as `/dashboard/stats`) compute them on the server and `select` only the columns they need (see `STATS_PERSON_COLUMNS` in `utils/familyStats.ts`), never the whole `persons` table.
-- Database changes: add a new file `docs/migrations/<timestamp>_<name>.sql`; the setup and upgrade pages pick it up.
-- UI changes follow [DESIGN.md](DESIGN.md): use its tokens, don't invent new ones.
+- CI cũng kiểm thử build Docker image (`bun run build` với `BUILD_STANDALONE=1`); hãy tự chạy `bun run build` nếu bạn sửa `next.config.ts` hoặc `Dockerfile`.
+- Đặt file test ngay cạnh file nguồn (`utils/csv.ts` → `utils/csv.test.ts`).
+- Code gọi Unified Go API được kiểm thử bằng `utils/testing/fakeApiClient.ts` và `utils/testing/mockApiServer.ts` (xem `utils/adminActions.test.ts`, `utils/memberActions.test.ts`).
+- Các trang thống kê (như `/dashboard/stats`) chỉ nên lấy các trường cần thiết trên server (xem `STATS_PERSON_COLUMNS` trong `utils/familyStats.ts`), tránh tải thừa dữ liệu.
+- Thay đổi cấu trúc cơ sở dữ liệu MySQL được quản lý trong module `giapha` (`giapha.EnsureTables`) của Unified Go API.
+- Thay đổi giao diện phải tuân thủ nghiêm ngặt [DESIGN.md](DESIGN.md): chỉ sử dụng các token đã định nghĩa, không tự tạo token mới.
 
-## Languages (i18n)
+## Ngôn ngữ giao diện (i18n)
 
-The interface is Vietnamese and English. Every user-visible string lives in `lib/i18n/messages.ts` and must exist in both `vi` and `en` (`lib/i18n/messages.test.ts` checks that the keys match). Don't hard-code text in components.
+Ứng dụng hỗ trợ song ngữ giao diện tiếng Việt và tiếng Anh. Mọi chuỗi hiển thị cho người dùng phải đặt trong `lib/i18n/messages.ts` cho cả `vi` và `en` (`lib/i18n/messages.test.ts` tự kiểm tra khớp key), không hard-code chuỗi trong component.
 
-Client components read strings through `useI18n()`: the root layout passes only the current language's dictionary to `I18nProvider`, so import from `lib/i18n/messages.ts` with `import type` only in client code (values such as `locales` come from `lib/i18n/locales.ts`). Placeholders like `{name}` are filled by `interpolate()` in `lib/i18n/interpolate.ts`. For a text with a number, pass `{ count }`: when the language's plural rule (`Intl.PluralRules`) says `one` (English 1), `t` uses the `<key>_one` string if it exists, e.g. `eventCount_one: '{count} event'` next to `eventCount: '{count} events'`. Add the `_one` key to `vi` too, with the same text as the base key. `app/global-error.tsx` cannot get the dictionary from the layout and uses `lib/i18n/globalErrorMessages.ts`, which `messages.ts` includes.
+- Client component đọc chuỗi qua `useI18n()`; chỉ dùng `import type` từ `lib/i18n/messages.ts` trong client code (các giá trị dùng chung như `locales` lấy từ `lib/i18n/locales.ts`).
+- Placeholder dạng `{name}` được thay bằng `interpolate()` trong `lib/i18n/interpolate.ts`. Với số nhiều, truyền `{ count }` và khai báo thêm key `<key>_one` cho cả `en` và `vi`.
+- `app/global-error.tsx` dùng `lib/i18n/globalErrorMessages.ts` (được gộp sẵn vào `messages.ts`).
 
-## Commits and pull requests
+## Commit và Pull Request
 
-- Use [Conventional Commits](https://www.conventionalcommits.org): `<type>(<scope>): <summary>`, for example `fix(kinship): handle a missing parent`. Types: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`.
-- Keep a pull request focused on one change and fill in the pull request template.
-- Add a line under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md) when users will notice the change.
-
-## Tiếng Việt (tóm tắt)
-
-- Cài đặt: `bun install`, tạo `.env.local` từ `.env.example`, chạy `bun run dev`.
-- Trước khi gửi pull request chạy: `bun run lint`, `bun run format:check`, `bun run typecheck`, `bun run test` (giống CI).
-- Chuỗi giao diện thêm vào `lib/i18n/messages.ts` cho cả `vi` và `en`.
-- Commit theo Conventional Commits; thay đổi người dùng thấy được ghi vào `CHANGELOG.md`, mục `## [Unreleased]`.
-- Lỗi bảo mật: báo riêng theo [SECURITY.md](SECURITY.md), không mở issue công khai.
+- Dùng chuẩn [Conventional Commits](https://www.conventionalcommits.org): `<type>(<scope>): <summary>`, ví dụ `fix(kinship): handle a missing parent` (`feat`, `fix`, `docs`, `test`, `refactor`, `chore`).
+- Giữ mỗi PR tập trung vào một thay đổi rõ ràng và điền đầy đủ pull request template.
+- Ghi tóm tắt thay đổi người dùng thấy được vào mục `## [Unreleased]` trong [CHANGELOG.md](CHANGELOG.md).

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Migrated backend from Supabase (PostgreSQL, Auth, Storage) to MySQL via Unified Go API (`mysql-go-api`), storing session JWTs in `HttpOnly` cookies and reading all runtime config without Docker build args.
+- Added automated ARM64 standalone deployment workflow for VPS (PM2 atomic releases with healthcheck auto-rollback) and Cloudflare WAF / Tunnel documentation.
+- Consolidated documentation into Vietnamese (`docs/vi/`) and removed legacy Supabase/English guides.
+
 ## [2.8.0] - 2026-11-22
 
 ### Added

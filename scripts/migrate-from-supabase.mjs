@@ -19,7 +19,7 @@
  *   OR MIGRATION_DEFAULT_PASSWORD_HASH='$2a$10$...' (bcrypt hash for accounts without exported hash)
  *
  * Media upload via Unified Go API (required unless --skip-media or --dry-run):
- *   GO_API_URL=https://api.dinhduongtot.net (or GIAPHA_API_URL)
+ *   GO_API_URL=https://api.yourdomain.com (or GIAPHA_API_URL)
  *   GO_API_KEY=... (matches API_KEY in unified-project/services/go/.env)
  *   GO_UPLOAD_PROVIDER= (optional: cloudinary | imgbb | freeimage | imagekit | postimages | telegram | local)
  */

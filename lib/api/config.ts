@@ -2,7 +2,7 @@ export const AUTH_COOKIE_NAME = 'giapha_auth_token'
 export const AUTH_COOKIE_MAX_AGE = 60 * 60 * 24 * 30 // 30 days
 
 /**
- * Base URL of the Unified Go API server (e.g. https://api.dinhduongtot.net or
+ * Base URL of the Unified Go API server (e.g. https://api.yourdomain.com or
  * http://127.0.0.1:3000). Runtime env var (GIAPHA_API_URL) is preferred on the
  * server so Docker images never need build-time URL baking.
  */

@@ -1,25 +1,20 @@
-# Security Policy / Chính sách bảo mật
+# Chính sách bảo mật (Security Policy)
 
-Gia Phả OS is self-hosted: every family runs its own copy and holds its own data. Please report security problems privately so a fix can ship before details are public.
+Gia Phả OS là ứng dụng tự lưu trữ (self-hosted): mỗi gia đình tự vận hành bản cài đặt và giữ toàn bộ dữ liệu của mình. Vui lòng báo lỗi bảo mật riêng tư để kịp khắc phục trước khi công khai chi tiết.
 
-## Reporting a vulnerability
+## Báo cáo lỗ hổng bảo mật
 
-Use GitHub's private vulnerability reporting: open the repository's **Security** tab → **Report a vulnerability**
-(<https://github.com/homielab/giapha-os/security/advisories/new>). Do **not** open a public issue or pull request for a vulnerability.
+Mở tab **Security** → **Report a vulnerability** trên GitHub repository để báo cáo riêng tư. **Không** mở issue công khai hoặc pull request cho lỗ hổng bảo mật.
 
-Please include the affected version (`package.json`), the steps to reproduce and the impact. Use made-up data in your report.
+Vui lòng cung cấp phiên bản bị ảnh hưởng (`package.json`), các bước tái hiện và mức độ tác động; chỉ sử dụng dữ liệu giả.
 
-Báo lỗi bảo mật qua tab **Security** → **Report a vulnerability** của repo (báo riêng tư), không mở issue công khai. Nêu phiên bản, các bước tái hiện và tác động; dùng dữ liệu giả.
+## Không bao giờ chia sẻ thông tin nhạy cảm
 
-## Never share secrets
+- Không bao giờ đưa `.env`, `.env.local`, `GO_API_KEY`, SSH key triển khai (`VPS3_SSH_KEY`), thông tin kết nối MySQL, IP/domain hạ tầng nội bộ hay cookie phiên `giapha_auth_token` vào issue, PR, ảnh chụp màn hình, log hoặc commit.
+- Không giữ thông tin migration tạm (`SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_URL`) sau khi đã chuyển dữ liệu xong.
+- Nếu nghi ngờ lộ khóa hoặc mật khẩu, hãy xoay vòng (rotate) ngay lập tức trên máy chủ / dịch vụ tương ứng và cập nhật lại nơi triển khai.
+- Không đăng tải dữ liệu thật của thành viên dòng họ (đó là dữ liệu cá nhân).
 
-- `SUPABASE_SERVICE_ROLE_KEY` bypasses all row-level security. Keep it only in server-side environment variables, never in a report, issue, screenshot, log, commit or `NEXT_PUBLIC_*` variable.
-- The same goes for `SUPABASE_DB_URL` and your `.env.local`.
-- If a key may have leaked (for example you pasted it in a public issue or committed it), rotate it right away in the Supabase dashboard (Project Settings → API) and update your deployment.
-- Don't post real family data; it is personal data.
+## Phiên bản được hỗ trợ
 
-Không bao giờ gửi `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_URL` hay `.env.local` ở bất kỳ đâu công khai. Nếu nghi lộ khóa, hãy tạo lại khóa trong Supabase (Project Settings → API) và cập nhật nơi deploy.
-
-## Supported versions
-
-Only the latest version on `main` receives fixes. Update through Dashboard → Upgrade or see [docs/en/upgrade.md](docs/en/upgrade.md) ([Tiếng Việt](docs/vi/nang-cap.md)).
+Chỉ phiên bản mới nhất trên nhánh đang duy trì (`mysql-go-api`) nhận các bản vá bảo mật. Xem hướng dẫn cập nhật tại [docs/vi/nang-cap.md](docs/vi/nang-cap.md).
