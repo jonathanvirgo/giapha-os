@@ -1,3 +1,5 @@
+import type { FetchLike } from '@/lib/api/http'
+
 export interface HealthResult {
   status: 'ok' | 'error'
   database: 'ok' | 'error'
@@ -5,7 +7,7 @@ export interface HealthResult {
 
 export async function checkHealth(
   apiBaseUrl: string | null | undefined,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: FetchLike = (input, init) => globalThis.fetch(input, init)
 ): Promise<HealthResult> {
   if (!apiBaseUrl) {
     return { status: 'error', database: 'error' }

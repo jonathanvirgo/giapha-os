@@ -1,11 +1,8 @@
 import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
 
-import {
-  apiBaseUrl,
-  AUTH_COOKIE_NAME,
-  authCookieOptions
-} from '@/lib/api/config'
+import { callGiaphaBackend } from '@/lib/api/backendFetch'
+import { AUTH_COOKIE_NAME, authCookieOptions } from '@/lib/api/config'
 import { forwardedClientIp, isSameOriginMutation } from '@/lib/api/proxyHelpers'
 
 export const runtime = 'nodejs'
@@ -15,14 +12,6 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { success: false, error: 'Cross-origin request rejected' },
       { status: 403 }
-    )
-  }
-
-  const base = apiBaseUrl()
-  if (!base) {
-    return NextResponse.json(
-      { success: false, error: 'Missing GIAPHA_API_URL configuration' },
-      { status: 503 }
     )
   }
 
@@ -38,15 +27,23 @@ export async function POST(request: Request) {
   if (clientIp) headers['X-Forwarded-For'] = clientIp
 
   try {
-    const upstream = await fetch(`${base}/api/v1/giapha/auth/reset-password`, {
-      method: 'POST',
-      headers,
-      body,
-      cache: 'no-store',
-      signal: AbortSignal.timeout(15_000)
-    })
-    const data = await upstream.json().catch(() => ({}))
+    const upstream = await callGiaphaBackend(
+      '/api/v1/giapha/auth/reset-password',
+      {
+        method: 'POST',
+        headers,
+        body,
+        signal: AbortSignal.timeout(15_000)
+      }
+    )
+    if (!upstream) {
+      return NextResponse.json(
+        { success: false, error: 'Missing DATABASE_URL configuration' },
+        { status: 503 }
+      )
+    }
 
+    const data = await upstream.json().catch(() => ({}))
     if (!upstream.ok) {
       return NextResponse.json(data, { status: upstream.status })
     }
@@ -57,9 +54,9 @@ export async function POST(request: Request) {
     }
     return response
   } catch (err) {
-    console.error('Giapha reset-password proxy error:', err)
+    console.error('Giapha reset-password error:', err)
     return NextResponse.json(
-      { success: false, error: 'Cannot connect to backend API server' },
+      { success: false, error: 'Cannot connect to database or backend server' },
       { status: 502 }
     )
   }

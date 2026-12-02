@@ -1,8 +1,14 @@
 import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
 
-import { apiBaseUrl, AUTH_COOKIE_NAME } from '@/lib/api/config'
+import {
+  apiBaseUrl,
+  AUTH_COOKIE_NAME,
+  hasDirectSqlEnv,
+  isApiConfigured
+} from '@/lib/api/config'
 import { forwardedClientIp, isSameOriginMutation } from '@/lib/api/proxyHelpers'
+import { dispatchGiaphaRequest, INTERNAL_SQL_BASE_URL } from '@/lib/db/router'
 
 export const runtime = 'nodejs'
 
@@ -18,11 +24,10 @@ const BLOCKED_PROXY_PREFIXES = [
   'approval'
 ]
 
-async function proxyToGoApi(request: Request, { params }: RouteContext) {
-  const base = apiBaseUrl()
-  if (!base) {
+async function handleGiaphaRoute(request: Request, { params }: RouteContext) {
+  if (!isApiConfigured()) {
     return NextResponse.json(
-      { success: false, error: 'Missing GIAPHA_API_URL configuration' },
+      { success: false, error: 'Missing DATABASE_URL configuration' },
       { status: 503 }
     )
   }
@@ -65,8 +70,6 @@ async function proxyToGoApi(request: Request, { params }: RouteContext) {
   }
 
   const incomingUrl = new URL(request.url)
-  const targetUrl = `${base}/api/v1/giapha/${subPath}${incomingUrl.search}`
-
   const cookieStore = await cookies()
   const token = cookieStore.get(AUTH_COOKIE_NAME)?.value
 
@@ -77,27 +80,49 @@ async function proxyToGoApi(request: Request, { params }: RouteContext) {
   const clientIp = forwardedClientIp(request)
   if (clientIp) headers.set('X-Forwarded-For', clientIp)
 
+  // Forward origin/host headers so background approval/reset links resolve cleanly.
+  for (const h of ['host', 'x-forwarded-host', 'x-forwarded-proto', 'origin']) {
+    const val = request.headers.get(h)
+    if (val) headers.set(h, val)
+  }
+
+  let bodyBuffer: ArrayBuffer | undefined
+  if (method !== 'GET' && method !== 'HEAD') {
+    const buf = await request.arrayBuffer()
+    if (buf.byteLength > 0) {
+      bodyBuffer = buf
+    }
+  }
+
+  // Direct SQL mode (TiDB Cloud / MySQL on Vercel)
+  if (hasDirectSqlEnv()) {
+    const internalReq = new Request(
+      `${INTERNAL_SQL_BASE_URL}/api/v1/giapha/${subPath}${incomingUrl.search}`,
+      {
+        method,
+        headers,
+        body: bodyBuffer
+      }
+    )
+    return dispatchGiaphaRequest(internalReq)
+  }
+
+  // External Unified Go API fallback
+  const base = apiBaseUrl()!
+  const targetUrl = `${base}/api/v1/giapha/${subPath}${incomingUrl.search}`
   const timeoutMs =
     subPath.startsWith('upload/') || subPath.startsWith('data/')
       ? 120_000
       : 30_000
 
-  const init: RequestInit = {
-    method,
-    headers,
-    cache: 'no-store',
-    signal: AbortSignal.timeout(timeoutMs)
-  }
-
-  if (method !== 'GET' && method !== 'HEAD') {
-    const bodyBuffer = await request.arrayBuffer()
-    if (bodyBuffer.byteLength > 0) {
-      init.body = bodyBuffer
-    }
-  }
-
   try {
-    const upstream = await fetch(targetUrl, init)
+    const upstream = await fetch(targetUrl, {
+      method,
+      headers,
+      body: bodyBuffer,
+      cache: 'no-store',
+      signal: AbortSignal.timeout(timeoutMs)
+    })
     const respText = await upstream.text()
     return new NextResponse(respText, {
       status: upstream.status,
@@ -117,7 +142,7 @@ async function proxyToGoApi(request: Request, { params }: RouteContext) {
   }
 }
 
-export const GET = proxyToGoApi
-export const POST = proxyToGoApi
-export const PUT = proxyToGoApi
-export const DELETE = proxyToGoApi
+export const GET = handleGiaphaRoute
+export const POST = handleGiaphaRoute
+export const PUT = handleGiaphaRoute
+export const DELETE = handleGiaphaRoute

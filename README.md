@@ -12,15 +12,16 @@ Phù hợp với người Việt Nam.
 
 ## Tài liệu
 
-| Tài liệu                                                       | Nội dung                                                                       |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| [Cài đặt](docs/vi/cai-dat.md)                                  | Chạy máy cá nhân, Docker Compose, biến môi trường, kiểm tra `/api/health`      |
-| [Triển khai & Bảo trì VPS](docs/vi/vps-mysql-go-api.md)        | Kiến trúc MySQL + Go API, migrate từ Supabase, Nginx, sao lưu, troubleshooting |
-| [Cloudflare WAF & PM2 Tunnel](docs/vi/cloudflare-waf-guide.md) | Bộ rule Cloudflare WAF (Free), PM2 + Cloudflare Tunnel & CI/CD GitHub Actions  |
-| [Tài khoản và đăng nhập](docs/vi/tai-khoan.md)                 | Tài khoản đầu tiên, phân quyền, duyệt tài khoản mới, cấu hình gửi email        |
-| [Nâng cấp](docs/vi/nang-cap.md)                                | Tự động đồng bộ schema MySQL (`EnsureTables`), cập nhật source code            |
-| [Tính năng chi tiết](docs/vi/tinh-nang.md)                     | Âm lịch và ngày giỗ, file .ics, kiểm tra dữ liệu, sao lưu, thư viện ảnh        |
-| [GEDCOM](docs/vi/gedcom.md)                                    | Xuất/nhập GEDCOM với Gramps, MyHeritage và các chương trình khác               |
+| Tài liệu                                                       | Nội dung                                                                              |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| [Cài đặt](docs/vi/cai-dat.md)                                  | Chạy máy cá nhân, Docker Compose, biến môi trường, kiểm tra `/api/health`             |
+| [Vercel + TiDB Cloud](docs/vi/vercel-tidb-cloud.md)            | Kết nối trực tiếp từ Vercel tới TiDB Cloud Serverless / MySQL trên nhánh `tidb-cloud` |
+| [Triển khai & Bảo trì VPS](docs/vi/vps-mysql-go-api.md)        | Kiến trúc MySQL + Go API, migrate từ Supabase, Nginx, sao lưu, troubleshooting        |
+| [Cloudflare WAF & PM2 Tunnel](docs/vi/cloudflare-waf-guide.md) | Bộ rule Cloudflare WAF (Free), PM2 + Cloudflare Tunnel & CI/CD GitHub Actions         |
+| [Tài khoản và đăng nhập](docs/vi/tai-khoan.md)                 | Tài khoản đầu tiên, phân quyền, duyệt tài khoản mới, cấu hình gửi email               |
+| [Nâng cấp](docs/vi/nang-cap.md)                                | Tự động đồng bộ schema MySQL (`EnsureTables`), cập nhật source code                   |
+| [Tính năng chi tiết](docs/vi/tinh-nang.md)                     | Âm lịch và ngày giỗ, file .ics, kiểm tra dữ liệu, sao lưu, thư viện ảnh               |
+| [GEDCOM](docs/vi/gedcom.md)                                    | Xuất/nhập GEDCOM với Gramps, MyHeritage và các chương trình khác                      |
 
 ## Các tính năng chính
 

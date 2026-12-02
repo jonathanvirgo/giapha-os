@@ -2,9 +2,31 @@ export const AUTH_COOKIE_NAME = 'giapha_auth_token'
 export const AUTH_COOKIE_MAX_AGE = 60 * 60 * 24 * 30 // 30 days
 
 /**
- * Base URL of the Unified Go API server (e.g. https://api.yourdomain.com or
- * http://127.0.0.1:3000). Runtime env var (GIAPHA_API_URL) is preferred on the
- * server so Docker images never need build-time URL baking.
+ * Checks whether direct SQL connection variables (TiDB Cloud / MySQL) are set.
+ * Lightweight string-only check safe for middleware/proxy as well as server routes.
+ */
+export function hasDirectSqlEnv(): boolean {
+  const url = (
+    process.env.TIDB_DATABASE_URL ||
+    process.env.DATABASE_URL ||
+    process.env.MYSQL_URL ||
+    ''
+  ).trim()
+  if (url) return true
+
+  const host = (process.env.TIDB_HOST || process.env.DB_HOST || '').trim()
+  const user = (process.env.TIDB_USER || process.env.DB_USER || '').trim()
+  const db = (
+    process.env.TIDB_DATABASE ||
+    process.env.DB_GIAPHA ||
+    process.env.DB_NAME ||
+    ''
+  ).trim()
+  return Boolean(host && user && db)
+}
+
+/**
+ * Optional external Unified Go API URL fallback when direct SQL is not configured.
  */
 export function apiBaseUrl(): string | undefined {
   const raw = (
@@ -17,7 +39,7 @@ export function apiBaseUrl(): string | undefined {
 }
 
 export function isApiConfigured(): boolean {
-  return Boolean(apiBaseUrl())
+  return hasDirectSqlEnv() || Boolean(apiBaseUrl())
 }
 
 export function authCookieOptions() {

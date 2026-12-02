@@ -34,8 +34,8 @@ jobs:
 
       - name: Install & Build Standalone (ARM64)
         env:
-          BUILD_STANDALONE: "1"
-          NEXT_TELEMETRY_DISABLED: "1"
+          BUILD_STANDALONE: '1'
+          NEXT_TELEMETRY_DISABLED: '1'
         run: |
           pnpm install --frozen-lockfile
           pnpm build
@@ -86,4 +86,3 @@ jobs:
             cd ${REMOTE_BASE}/releases && ls -1dt */ | tail -n +4 | xargs -r rm -rf
             echo '✅ Deploy giapha-os (mysql-go-api) thành công! Release: ${RELEASE_ID}'
           "
-

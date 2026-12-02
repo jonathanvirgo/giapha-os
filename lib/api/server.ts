@@ -1,27 +1,48 @@
 import { cookies } from 'next/headers'
 import { cache } from 'react'
 
+import { directSqlFetch, INTERNAL_SQL_BASE_URL } from '@/lib/db/router'
 import type { Person, Profile } from '@/types'
 
-import { apiBaseUrl, AUTH_COOKIE_NAME } from './config'
+import {
+  apiBaseUrl,
+  AUTH_COOKIE_NAME,
+  hasDirectSqlEnv,
+  isApiConfigured
+} from './config'
 import { GiaphaApiClient, type SessionData } from './http'
 import { ApiError, type AuthUser } from './types'
 
 export function createPublicServerClient(): GiaphaApiClient {
+  if (hasDirectSqlEnv()) {
+    return new GiaphaApiClient({
+      baseUrl: `${INTERNAL_SQL_BASE_URL}/api/v1/giapha`,
+      fetchImpl: directSqlFetch
+    })
+  }
   const base = apiBaseUrl()
   if (!base) {
-    throw new ApiError('Missing GIAPHA_API_URL configuration', 503)
+    throw new ApiError('Missing DATABASE_URL configuration', 503)
   }
   return new GiaphaApiClient({ baseUrl: `${base}/api/v1/giapha` })
 }
 
 export async function createServerClient(): Promise<GiaphaApiClient> {
-  const base = apiBaseUrl()
-  if (!base) {
-    throw new ApiError('Missing GIAPHA_API_URL configuration', 503)
-  }
   const cookieStore = await cookies()
   const token = cookieStore.get(AUTH_COOKIE_NAME)?.value ?? null
+
+  if (hasDirectSqlEnv()) {
+    return new GiaphaApiClient({
+      baseUrl: `${INTERNAL_SQL_BASE_URL}/api/v1/giapha`,
+      token,
+      fetchImpl: directSqlFetch
+    })
+  }
+
+  const base = apiBaseUrl()
+  if (!base) {
+    throw new ApiError('Missing DATABASE_URL configuration', 503)
+  }
   return new GiaphaApiClient({
     baseUrl: `${base}/api/v1/giapha`,
     token
@@ -35,8 +56,7 @@ export const getApiClient = cache(createServerClient)
  * Returns null when unauthenticated or session was revoked.
  */
 export const getSession = cache(async (): Promise<SessionData | null> => {
-  const base = apiBaseUrl()
-  if (!base) return null
+  if (!isApiConfigured()) return null
   const cookieStore = await cookies()
   const token = cookieStore.get(AUTH_COOKIE_NAME)?.value
   if (!token) return null

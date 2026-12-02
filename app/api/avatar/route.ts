@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 
 import { apiBaseUrl } from '@/lib/api/config'
 import { getProfile } from '@/lib/api/server'
+import { fetchTelegramImageById } from '@/lib/db/upload'
 
 export const runtime = 'nodejs'
 
@@ -11,10 +12,12 @@ const ALLOWED_RELATIVE_PREFIXES = [
   '/api/telegram/stream/'
 ]
 
+const TELEGRAM_PREFIXES = ['/api/upload/telegram/', '/api/telegram/stream/']
+
 /**
- * Authenticated proxy for relative media paths served by the Unified Go API
- * (e.g. `/uploads/...` or `/api/upload/telegram/...`) so images remain same-origin
- * for canvas export and private to active family members.
+ * Authenticated proxy for relative media paths (Telegram Bot storage or
+ * Unified Go API `/uploads/...`) so images remain same-origin for canvas export
+ * and private to active family members.
  */
 export async function GET(request: Request) {
   const requestedPath =
@@ -37,8 +40,26 @@ export async function GET(request: Request) {
   if (!profile) return new NextResponse('Unauthorized', { status: 401 })
   if (!profile.is_active) return new NextResponse('Forbidden', { status: 403 })
 
+  // Direct Telegram Bot stream when running standalone on Vercel without Go API
+  const tgPrefix = TELEGRAM_PREFIXES.find((p) => requestedPath.startsWith(p))
+  if (tgPrefix && process.env.TELEGRAM_BOT_TOKEN?.trim()) {
+    const fileId = requestedPath.slice(tgPrefix.length).trim()
+    const tgImage = await fetchTelegramImageById(fileId)
+    if (tgImage) {
+      return new NextResponse(tgImage.body, {
+        headers: {
+          'Cache-Control': 'private, max-age=86400',
+          'Content-Type': tgImage.contentType,
+          'Referrer-Policy': 'no-referrer',
+          'X-Content-Type-Options': 'nosniff'
+        }
+      })
+    }
+  }
+
   const base = apiBaseUrl()
-  if (!base) return new NextResponse('Backend not configured', { status: 503 })
+  if (!base)
+    return new NextResponse('Media source not configured', { status: 404 })
 
   let baseOrigin: string
   let target: URL

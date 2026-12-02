@@ -60,8 +60,9 @@ export default function MissingDBConfigPage() {
                     <Terminal className='mt-0.5 size-5 shrink-0 text-stone-400' />
                     <pre>
                       <code>
-                        {`GIAPHA_API_URL=https://api.yourdomain.com
-APP_URL=https://giapha.yourdomain.com`}
+                        {`DATABASE_URL=mysql://<user>:<pass>@gateway01.ap-southeast-1.prod.aws.tidbcloud.com:4000/giapha
+JWT_SECRET=your-random-32-character-secret
+APP_URL=https://your-app.vercel.app`}
                       </code>
                     </pre>
                   </div>

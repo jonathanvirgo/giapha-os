@@ -1,12 +1,19 @@
 import { NextResponse, type NextRequest } from 'next/server'
 
-import { apiBaseUrl, AUTH_COOKIE_NAME } from '@/lib/api/config'
+import {
+  apiBaseUrl,
+  AUTH_COOKIE_NAME,
+  hasDirectSqlEnv,
+  isApiConfigured
+} from '@/lib/api/config'
 import { getPublicOrigin } from '@/lib/api/proxyHelpers'
+import { authenticateRequest } from '@/lib/db/handlers/auth'
+import { INTERNAL_SQL_BASE_URL } from '@/lib/db/router'
 import { nextParamFor, safeNextPath } from '@/utils/safeNextPath'
 
 /**
  * Lightweight structural & expiry check on the JWT payload (signature and live
- * `session_version` / `is_active` are verified by Go API in DashboardLayout).
+ * `session_version` / `is_active` are verified by DashboardLayout / SQL).
  * Avoids doubling `/auth/me` round-trips on every `/dashboard/*` navigation.
  */
 function hasUnexpiredJwtShape(token: string): boolean {
@@ -28,9 +35,7 @@ function hasUnexpiredJwtShape(token: string): boolean {
 }
 
 export async function updateSession(request: NextRequest) {
-  const base = apiBaseUrl()
-
-  if (!base) {
+  if (!isApiConfigured()) {
     if (request.nextUrl.pathname !== '/missing-db-config') {
       const url = request.nextUrl.clone()
       url.pathname = '/missing-db-config'
@@ -67,30 +72,57 @@ export async function updateSession(request: NextRequest) {
 
   // On /login: verify live session before redirecting to /dashboard so a revoked
   // cookie never causes a /login <-> /dashboard redirect loop. Never delete the
-  // cookie on transient network errors (e.g. brief Go API restart during deploy).
+  // cookie on transient database/network errors.
   if (isLoginPage && token && !isServerAction) {
     if (!hasUnexpiredJwtShape(token)) {
       response.cookies.delete(AUTH_COOKIE_NAME)
       return response
     }
-    try {
-      const res = await fetch(`${base}/api/v1/giapha/auth/me`, {
-        headers: { Authorization: `Bearer ${token}` },
-        cache: 'no-store',
-        signal: AbortSignal.timeout(4_000)
-      })
-      if (res.ok) {
-        const url = new URL(
-          safeNextPath(request.nextUrl.searchParams.get('next')),
-          getPublicOrigin(request)
+
+    if (hasDirectSqlEnv()) {
+      try {
+        const auth = await authenticateRequest(
+          new Request(`${INTERNAL_SQL_BASE_URL}/api/v1/giapha/auth/me`, {
+            headers: { Authorization: `Bearer ${token}` }
+          })
         )
-        return NextResponse.redirect(url)
+        if (auth.ok) {
+          const url = new URL(
+            safeNextPath(request.nextUrl.searchParams.get('next')),
+            getPublicOrigin(request)
+          )
+          return NextResponse.redirect(url)
+        }
+        if (auth.response.status === 401) {
+          response.cookies.delete(AUTH_COOKIE_NAME)
+        }
+      } catch {
+        // Transient DB error: keep cookie intact and render /login cleanly.
       }
-      if (res.status === 401) {
-        response.cookies.delete(AUTH_COOKIE_NAME)
+      return response
+    }
+
+    const base = apiBaseUrl()
+    if (base) {
+      try {
+        const res = await fetch(`${base}/api/v1/giapha/auth/me`, {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: 'no-store',
+          signal: AbortSignal.timeout(4_000)
+        })
+        if (res.ok) {
+          const url = new URL(
+            safeNextPath(request.nextUrl.searchParams.get('next')),
+            getPublicOrigin(request)
+          )
+          return NextResponse.redirect(url)
+        }
+        if (res.status === 401) {
+          response.cookies.delete(AUTH_COOKIE_NAME)
+        }
+      } catch {
+        // Transient backend outage: keep cookie intact and render /login cleanly.
       }
-    } catch {
-      // Transient backend outage: keep cookie intact and render /login cleanly.
     }
   }
 

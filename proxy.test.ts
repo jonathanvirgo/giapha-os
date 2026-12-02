@@ -5,7 +5,20 @@ import { proxy } from './proxy'
 
 // Without GIAPHA_API_URL set, updateSession passes /missing-db-config through,
 // so the proxy runs without a network mock.
-const originalApiUrl = process.env.GIAPHA_API_URL
+const ENV_KEYS = [
+  'GIAPHA_API_URL',
+  'NEXT_PUBLIC_GIAPHA_API_URL',
+  'DATABASE_URL',
+  'TIDB_DATABASE_URL',
+  'MYSQL_URL',
+  'TIDB_HOST',
+  'DB_HOST'
+] as const
+
+const savedEnv: Partial<Record<(typeof ENV_KEYS)[number], string>> = {}
+for (const k of ENV_KEYS) {
+  if (process.env[k] !== undefined) savedEnv[k] = process.env[k]
+}
 
 const request = (headers: Record<string, string>) =>
   new NextRequest(new URL('/missing-db-config', 'http://localhost:3000'), {
@@ -13,14 +26,16 @@ const request = (headers: Record<string, string>) =>
   })
 
 beforeEach(() => {
-  delete process.env.GIAPHA_API_URL
+  for (const k of ENV_KEYS) delete process.env[k]
 })
 
 afterAll(() => {
-  if (originalApiUrl === undefined) {
-    delete process.env.GIAPHA_API_URL
-  } else {
-    process.env.GIAPHA_API_URL = originalApiUrl
+  for (const k of ENV_KEYS) {
+    if (savedEnv[k] === undefined) {
+      delete process.env[k]
+    } else {
+      process.env[k] = savedEnv[k]
+    }
   }
 })
 
