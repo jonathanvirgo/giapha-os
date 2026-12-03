@@ -35,7 +35,11 @@ import {
 } from '../pool'
 import { uploadImageBytes } from '../upload'
 import type { AuthenticatedAccount } from './auth'
-import { mapPersonRow, PERSON_SELECT_COLUMNS, validateGender } from './persons'
+import {
+  mapPersonRow,
+  PERSON_SELECT_COLUMNS,
+  validateGender
+} from './persons'
 
 const DEFAULT_GALLERY_PAGE_SIZE = 24
 const MAX_GALLERY_PAGE_SIZE = 100
@@ -49,7 +53,9 @@ const MAX_RESTORE_EVENTS = 10_000
 const MAX_RESTORE_TAGS = 100_000
 
 function validateRelationshipType(t: unknown): t is RelationshipType {
-  return t === 'marriage' || t === 'biological_child' || t === 'adopted_child'
+  return (
+    t === 'marriage' || t === 'biological_child' || t === 'adopted_child'
+  )
 }
 
 function validateRecurrence(
@@ -727,8 +733,7 @@ export async function handleUpdateGallery(
     }
   }
 
-  const replaceTags =
-    Boolean(req.has_person_ids) || Array.isArray(req.person_ids)
+  const replaceTags = Boolean(req.has_person_ids) || Array.isArray(req.person_ids)
   const cleanTags = dedupeValidUUIDs(req.person_ids)
 
   try {
@@ -1067,7 +1072,9 @@ async function runRestoreOrAppend(
           ) {
             throw new Error(`invalid person row: ${String(p.id)}`)
           }
-          placeholders.push('(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+          placeholders.push(
+            '(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+          )
           args.push(
             p.id.trim(),
             p.full_name.trim(),
@@ -1128,7 +1135,7 @@ async function runRestoreOrAppend(
           const relId = isValidUUID(relRaw.id) ? relRaw.id : newUUID()
           const createdAt =
             typeof relRaw.created_at === 'string'
-              ? (parseISOOrTimestamp(relRaw.created_at) ?? now)
+              ? parseISOOrTimestamp(relRaw.created_at) ?? now
               : now
           placeholders.push('(?,?,?,?,?,?,?)')
           args.push(
@@ -1148,7 +1155,11 @@ async function runRestoreOrAppend(
       }
 
       // 3. Private details
-      for (let i = 0; i < validated.person_details_private.length; i += BATCH) {
+      for (
+        let i = 0;
+        i < validated.person_details_private.length;
+        i += BATCH
+      ) {
         const chunk = validated.person_details_private.slice(i, i + BATCH)
         const placeholders: string[] = []
         const args: SqlParam[] = []
@@ -1181,9 +1192,7 @@ async function runRestoreOrAppend(
           const evId = isValidUUID(ev.id) ? ev.id : newUUID()
           const evDate = parseDateOnly(ev.event_date)
           if (!evDate) {
-            throw new Error(
-              `invalid custom event date: ${String(ev.event_date)}`
-            )
+            throw new Error(`invalid custom event date: ${String(ev.event_date)}`)
           }
           placeholders.push('(?,?,?,?,?,?,?,?,?)')
           args.push(
@@ -1253,3 +1262,4 @@ export function handleAppendImport(
 ): Promise<Response> {
   return runRestoreOrAppend(request, acc, false)
 }
+
